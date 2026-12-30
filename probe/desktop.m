@@ -32,7 +32,8 @@ static NSScrollView *gallery;
 static int focused = -1;
 int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
-static NSTextField *summary, *notes;
+static NSTextField *notes;
+static NSTextView *summary;
 static NSButton *advance, *resume, *endRun;
 static uint8_t exitChoice;
 static bool continuous, pauseRequested;
@@ -300,8 +301,12 @@ static void add(NSView *view, int x, int y, int w, int h, NSUInteger mask) {
 static void start(void) {
     window.delegate = delegate;
     if (panelHeight) {
-        summary = [NSTextField wrappingLabelWithString:@"Running…"];
-        summary.selectable = YES;
+        NSScrollView *scroll = [NSTextView scrollableTextView];
+        summary = scroll.documentView;
+        summary.editable = NO;
+        summary.font = [NSFont systemFontOfSize:13];
+        summary.textColor = NSColor.labelColor;
+        summary.string = @"Running…";
         notes = [NSTextField textFieldWithString:@""];
         notes.placeholderString = @"Optional note · Selected screenshots may include sensitive information";
         notes.delegate = delegate;
@@ -310,7 +315,7 @@ static void start(void) {
         resume = [NSButton buttonWithTitle:@"Continue" target:delegate action:@selector(advance:)];
         resume.enabled = NO;
         advance.enabled = NO;
-        add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
+        add(scroll, 18, 52, 1064, 122, NSViewWidthSizable);
         endRun = [NSButton buttonWithTitle:@"End run" target:delegate action:@selector(advance:)];
         endRun.hidden = YES;
         add(endRun, 750, 10, 106, 36, NSViewMinXMargin);
@@ -324,7 +329,8 @@ static void start(void) {
 }
 
 void wp_progress(const uint8_t *text, size_t len) { @autoreleasepool {
-    summary.stringValue = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
+    summary.string = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
+    [summary scrollRangeToVisible:NSMakeRange(0,0)];
 } }
 bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
     if (pauseRequested) return false;
@@ -458,7 +464,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [comparison orderOut:nil];
             submitted = false;
             notes.enabled = NO;
-            summary.stringValue = @"Running…";
+            summary.string = @"Running…";
             for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
             if (exitChoice) return exitChoice;
             return handoff ? 8 : continuous ? 6 : 2;
@@ -476,7 +482,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
         }
         usleep(8000);
     }
-    return 0;
+    return ending && panelHeight ? 255 : 0;
 }
 
 bool wp_reply(const uint8_t *text, size_t len) {

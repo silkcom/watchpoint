@@ -14,19 +14,27 @@ Source ${source} · Run ${run}
 
 Unfinished unless marked complete below.
 `
-  await fs.writeFile(file, body, { mode: 0o600 })
+  await fs.writeFile(file, body, { mode: 0o600, flag: 'wx' })
   // Replace the draft atomically so an interruption leaves the last snapshot readable.
-  async function save(suffix = '') {
-    await fs.writeFile(file + '.tmp', body + suffix, { mode: 0o600 })
+  let suffix = ''
+  async function save() {
+    await fs.writeFile(file + '.tmp', body + suffix, {
+      mode: 0o600,
+      flag: 'wx',
+    })
     await fs.rename(file + '.tmp', file)
   }
   return {
-    draft: (note) => save('\nDraft\n' + noteBlock(note)),
+    draft: (note) => {
+      suffix = '\nDraft\n' + noteBlock(note)
+      return save()
+    },
     async append(text) {
       body += text
       await save()
     },
     decision: (result) => {
+      suffix = ''
       body +=
         '\nDecision — ' +
         (result.type || 'automatic') +

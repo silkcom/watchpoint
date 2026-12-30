@@ -99,6 +99,20 @@ input.on('line', (line) => {
   assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }
+  if (event.id === 'staleRun')
+    console.log(
+      JSON.stringify({
+        ...command,
+        run: 'old-run',
+        type: 'finished',
+        selected: [],
+      }),
+    )
+  if (event.id === 'worker')
+    require('node:fs').writeFileSync(
+      require('node:path').join(process.env.WP_PROFILE, 'panel.pid'),
+      String(process.pid),
+    )
   if (event.id === 'typing') {
     for (const note of ['old text', 'new text'])
       console.log(
@@ -126,5 +140,6 @@ input.on('line', (line) => {
     JSON.stringify({ ...command, sequence: sequence - 1, note: 'stale' }),
   )
   console.log(JSON.stringify(command))
+  if (event.id === 'loss') process.exit(0)
   console.log(JSON.stringify({ ...command, note: 'duplicate' }))
 })

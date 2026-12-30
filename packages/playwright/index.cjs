@@ -138,7 +138,8 @@ async function review(
   const ended = once(app, 'close').catch(() => [null])
   app.stdin.on('error', () => app.stdout.destroy())
   const lines = createInterface({ input: app.stdout })[Symbol.asyncIterator]()
-  let browser,
+  let log,
+    browser,
     failed = false
   try {
     for (let i = 0; i < 100; i++) {
@@ -162,7 +163,7 @@ async function review(
       pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
-    const log = await report(output, identity, source)
+    log = await report(output, identity, source)
     let seeking = !!target
     const seen = new Set()
     const pending = []
@@ -199,8 +200,8 @@ async function review(
         result = JSON.parse(reply.value)
         if (
           result?.version === 1 &&
-          result.run === identity.run &&
-          result.sequence < sequence
+          typeof result.run === 'string' &&
+          (result.run !== identity.run || result.sequence < sequence)
         )
           continue
         if (
@@ -223,7 +224,7 @@ async function review(
         )
           throw Error('Unsupported desktop command')
         if (result.run !== identity.run || result.sequence !== sequence)
-          continue
+          throw Error('Unexpected desktop sequence')
         if (result.type !== 'draft') break
         await log.draft(result.note)
       }
@@ -465,7 +466,13 @@ async function review(
       if (!seen.size) await log.append('\nNo inspection checkpoints reached.\n')
     }
     if (recovered) throw recovered.error
-    await log.append('\nScenario complete.\n')
+    if (
+      app.exitCode !== null ||
+      app.signalCode ||
+      app.stdout.readableEnded ||
+      browser.isConnected?.() === false
+    )
+      throw Error('Review interrupted')
   } catch (error) {
     failed = true
     throw error
@@ -476,9 +483,13 @@ async function review(
       ended,
       delay(14000, null, { ref: false }),
     ])
-    if (!result) app.kill()
+    if (!result) {
+      app.kill('SIGKILL')
+      await ended
+    }
     if (!failed && (!result || result[0] !== 0))
       throw Error('Watchpoint did not exit cleanly')
   }
+  await log.append('\nScenario complete.\n')
 }
 module.exports = { review }
