@@ -21,48 +21,85 @@
 static NSWindow *window;
 typedef struct {
     cef_browser_t *browser;
-    NSView *pane;
+    NSView *tile, *pane;
+    NSTextField *name;
+    NSButton *capture, *focus;
     int identifier;
-    bool selected;
 } Role;
 static Role *roles;
 static NSArray<NSString *> *names;
-static NSTabView *tabs;
-static int right = 1;
+static NSScrollView *gallery;
+static int focused = -1;
 int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
 static NSTextField *summary, *notes;
-static NSButton *author, *reader, *advance;
+static NSButton *advance;
 static bool submitted, ending;
 
-bool wp_selected(int slot) { return roles[slot].selected; }
-static NSString *label(int i) {
-    NSString *name = names[i];
-    if ([name isEqual:@"author"]) name = @"Author";
-    if ([name isEqual:@"reader"]) name = @"Reader";
-    return roles[i].browser ? name : [name stringByAppendingString:@" (closed)"];
-}
-static void refresh(void) {
-    author.title = label(0);
-    author.enabled = roles[0].browser != NULL;
-    author.state = roles[0].selected;
-    if (wp_count() > 1) {
-        reader.title = label(right);
-        reader.enabled = roles[right].browser != NULL;
-        reader.state = roles[right].selected;
+bool wp_selected(int slot) { return roles[slot].capture.state == NSControlStateValueOn; }
+
+@interface GalleryDocument : NSView
+@end
+@implementation GalleryDocument
+- (BOOL)isFlipped { return YES; }
+@end
+
+// Keep every CEF view attached. Moving between parents can end a browser session.
+static void arrange(void) {
+    const CGFloat gap = 8;
+    int n = wp_count();
+    CGFloat height = NSHeight(gallery.bounds);
+    CGFloat width = NSWidth(gallery.bounds);
+    int columns = focused >= 0 ? 1 : MIN(n, ceil(sqrt(n * width / (1.65 * height))));
+    columns = MIN(columns, MAX(1, floor((width - 24) / 320)));
+    int count = focused < 0 ? n : n-1;
+    int rows = (count+columns-1) / columns;
+    CGFloat h = MAX(210, floor((height-gap)/rows) - gap);
+    CGFloat total = MAX(height, gap + rows * (h+gap));
+    gallery.hasVerticalScroller = total > height;
+    width = gallery.contentSize.width;
+    [gallery.documentView setFrameSize:NSMakeSize(width, total)];
+    CGFloat w = focused < 0 ? floor((width-gap)/columns) - gap : MAX(310, floor(width * 0.30));
+    int index = 0;
+    for (int i=0; i<n; i++) {
+        Role *r = &roles[i];
+        if (i == focused) {
+            r->tile.frame = NSMakeRect(gap, gallery.contentView.bounds.origin.y + gap,
+                                       width-w-3*gap, height-2*gap);
+        } else {
+            int row = index / columns;
+            int inRow = MIN(columns, count - row*columns);
+            CGFloat x = focused >= 0 ? width-w-gap :
+                floor((width - inRow*(w+gap) + gap)/2) + (index%columns)*(w+gap);
+            r->tile.frame = NSMakeRect(x, gap+row*(h+gap), w, h);
+            index++;
+        }
+        CGFloat tw = NSWidth(r->tile.bounds), th = NSHeight(r->tile.bounds);
+        r->name.frame = NSMakeRect(12, th-27, tw-202, 19);
+        r->capture.frame = NSMakeRect(tw-186, th-28, 103, 22);
+        r->focus.frame = NSMakeRect(tw-84, th-32, 80, 30);
+        r->focus.title = i == focused ? @"Gallery" : @"Focus";
+        r->focus.accessibilityLabel = i == focused ? @"Return to gallery" :
+            [@"Focus " stringByAppendingString:names[i]];
+        r->tile.layer.borderColor = (i == focused ? NSColor.systemTealColor :
+                                     NSColor.separatorColor).CGColor;
+        r->tile.layer.borderWidth = i == focused ? 2 : 1;
+        r->pane.frame = NSMakeRect(2, 2, tw-4, th-38);
     }
 }
-@interface CloseDelegate : NSObject <NSWindowDelegate, NSTabViewDelegate>
+@interface CloseDelegate : NSObject <NSWindowDelegate>
 @end
 @implementation CloseDelegate
-- (void)capture:(NSButton *)sender {
-    roles[sender == author ? 0 : right].selected = sender.state == NSControlStateValueOn;
+- (void)windowDidResize:(NSNotification *)notification { arrange(); }
+- (void)scrolled:(NSNotification *)notification {
+    if (focused < 0) return;
+    [roles[focused].tile setFrameOrigin:NSMakePoint(8, gallery.contentView.bounds.origin.y + 8)];
 }
-- (void)tabView:(NSTabView *)view didSelectTabViewItem:(NSTabViewItem *)item {
-    roles[right].pane.hidden = YES;
-    right = [item.identifier intValue];
-    roles[right].pane.hidden = NO;
-    refresh();
+- (void)focus:(NSButton *)button {
+    focused = button.tag == focused ? -1 : (int)button.tag;
+    arrange();
+    [gallery.documentView scrollPoint:NSZeroPoint];
+    if (focused < 0) [gallery.documentView scrollRectToVisible:roles[button.tag].tile.frame];
 }
 - (void)advance:(id)sender {
     if (!advance.enabled) return;
@@ -75,6 +112,7 @@ static void refresh(void) {
 }
 @end
 
+static CloseDelegate *delegate;
 static atomic_int references;
 static void retain_client(cef_base_ref_counted_t *self) { references++; }
 static int release_client(cef_base_ref_counted_t *self) { references--; return 0; }
@@ -107,12 +145,13 @@ static void closed(cef_life_span_handler_t *self, cef_browser_t *browser) {
         if (role->identifier != browser->get_identifier(browser)) continue;
         role->browser->base.release(&role->browser->base);
         role->browser = NULL;
-        role->selected = false;
-        if (tabs && i) [tabs tabViewItemAtIndex:i-1].label = label(i);
-        NSTextField *message = [NSTextField labelWithString:label(i)];
-        message.frame = NSMakeRect(16, 16, 300, 24);
+        role->capture.state = NSControlStateValueOff;
+        role->capture.enabled = role->focus.enabled = NO;
+        role->name.stringValue = [names[i] stringByAppendingString:@" (closed)"];
+        NSTextField *message = [NSTextField labelWithString:@"Browser closed"];
+        message.frame = NSMakeRect(16, 16, 240, 24);
         [role->pane addSubview:message];
-        refresh();
+        if (i == focused) [delegate focus:role->focus];
         break;
     }
     browser->base.release(&browser->base);
@@ -171,40 +210,56 @@ bool wp_open(void) { @autoreleasepool {
     zoom = scale ? atof(scale) : panelHeight ? 0.48 : 1;
     if (!(zoom >= 0.25 && zoom <= 2)) return false;
     NSDictionary *env = [NSProcessInfo processInfo].environment;
-    names = [([env[@"WP_ROLES"] componentsSeparatedByString:@","] ?:
-        @[env[@"WP_LEFT"] ?: @"author", env[@"WP_RIGHT"] ?: @"reader"]) retain];
+    names = [([env[@"WP_ROLES"] componentsSeparatedByString:@"\n"] ?: @[@"Browser"]) retain];
     roles = calloc(names.count, sizeof(Role));
     if (!roles) return false;
-    if (names.count > 2) {
-        tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(550, panelHeight, 550, 680-panelHeight)];
-        tabs.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable | NSViewMinXMargin;
-        [window.contentView addSubview:tabs];
+    delegate = [CloseDelegate new];
+    gallery = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, panelHeight, 1100, 680-panelHeight)];
+    gallery.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    gallery.backgroundColor = [NSColor colorWithWhite:0.08 alpha:1];
+    gallery.documentView = [[[GalleryDocument alloc] initWithFrame:gallery.bounds] autorelease];
+    [window.contentView addSubview:gallery];
+    gallery.contentView.postsBoundsChangedNotifications = YES;
+    [NSNotificationCenter.defaultCenter addObserver:delegate selector:@selector(scrolled:)
+        name:NSViewBoundsDidChangeNotification object:gallery.contentView];
+    for (int i=0; i<wp_count(); i++) {
+        Role *r = &roles[i];
+        r->tile = [[[NSView alloc] init] autorelease];
+        r->tile.wantsLayer = YES;
+        r->tile.layer.backgroundColor = [NSColor colorWithWhite:0.18 alpha:1].CGColor;
+        r->tile.layer.cornerRadius = 9;
+        r->tile.layer.masksToBounds = YES;
+        [gallery.documentView addSubview:r->tile];
+        r->name = [NSTextField labelWithString:names[i]];
+        r->name.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+        r->name.lineBreakMode = NSLineBreakByTruncatingTail;
+        r->name.toolTip = names[i];
+        r->capture = [NSButton checkboxWithTitle:@"Screenshot" target:nil action:NULL];
+        r->capture.accessibilityLabel = [@"Screenshot " stringByAppendingString:names[i]];
+        r->capture.enabled = NO;
+        r->capture.hidden = !panelHeight;
+        r->focus = [NSButton buttonWithTitle:@"Focus" target:delegate action:@selector(focus:)];
+        r->focus.tag = i;
+        r->focus.hidden = wp_count() == 1;
+        r->pane = [[[NSView alloc] init] autorelease];
+        [r->tile addSubview:r->name];
+        [r->tile addSubview:r->capture];
+        [r->tile addSubview:r->focus];
+        [r->tile addSubview:r->pane];
     }
+    arrange();
     [window center];
     return true;
 } }
 bool wp_embed(int side) { @autoreleasepool {
-    int width = wp_count() == 1 ? 1100 : 550;
-    NSView *pane = [[NSView alloc] initWithFrame:NSMakeRect(side ? 550 : 0, panelHeight, width, 680-panelHeight)];
-    roles[side].pane = pane;
-    pane.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    if (tabs && side) {
-        NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:@(side)] autorelease];
-        item.label = names[side];
-        // Keep CEF attached to its window even when the tab is inactive.
-        pane.frame = [tabs convertRect:tabs.contentRect toView:window.contentView];
-        pane.hidden = side != right;
-        [tabs addTabViewItem:item];
-    }
-    if (wp_count() > 1) pane.autoresizingMask |= side ? NSViewMinXMargin : NSViewMaxXMargin;
-    [window.contentView addSubview:pane];
+    NSView *pane = roles[side].pane;
     cef_window_info_t info = {.size = sizeof(info), .parent_view = pane, .bounds = {0,0,pane.bounds.size.width,pane.bounds.size.height}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
     cef_request_context_settings_t config = {.size = sizeof(config)};
     cef_request_context_t *context = cef_request_context_create_context(&config, NULL);
     if (!context) return false;
     cef_browser_settings_t settings = {.size = sizeof(settings)};
     cef_string_t url = {};
-    const char *start = side > 1 ? [NSString stringWithFormat:@"about:blank#role%d", side].UTF8String : side ? "about:blank#reader" : "about:blank#author";
+    const char *start = [NSString stringWithFormat:@"about:blank#role%d", side].UTF8String;
     cef_string_utf8_to_utf16(start, strlen(start), &url);
     // CEF consumes a reference to both the context and the client.
     client.base.add_ref(&client.base);
@@ -215,7 +270,6 @@ bool wp_embed(int side) { @autoreleasepool {
     live++;
     return true;
 } }
-static CloseDelegate *delegate;
 static void add(NSView *view, int x, int y, int w, int h, NSUInteger mask) {
     view.frame = NSMakeRect(x, y, w, h);
     view.autoresizingMask = mask;
@@ -223,25 +277,16 @@ static void add(NSView *view, int x, int y, int w, int h, NSUInteger mask) {
 }
 
 static void start(void) {
-    delegate = [CloseDelegate new];
     window.delegate = delegate;
     if (panelHeight) {
         summary = [NSTextField wrappingLabelWithString:@"Running…"];
         summary.selectable = YES;
         notes = [NSTextField textFieldWithString:@""];
         notes.placeholderString = @"Optional note";
-        author = [NSButton checkboxWithTitle:@"" target:delegate action:@selector(capture:)];
-        reader = [NSButton checkboxWithTitle:@"" target:delegate action:@selector(capture:)];
-        reader.hidden = wp_count() == 1;
-        tabs.delegate = delegate;
-        refresh();
         advance = [NSButton buttonWithTitle:@"Next" target:delegate action:@selector(advance:)];
         advance.enabled = NO;
         add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
-        add(notes, 18, 16, 604, 24, NSViewWidthSizable);
-        add([NSTextField labelWithString:@"Screenshot"], 640, 18, 86, 20, NSViewMinXMargin);
-        add(author, 726, 18, 130, 20, NSViewMinXMargin);
-        add(reader, 856, 18, 130, 20, NSViewMinXMargin);
+        add(notes, 18, 16, 950, 24, NSViewWidthSizable);
         add(advance, 988, 10, 100, 36, NSViewMinXMargin);
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     }
@@ -256,8 +301,10 @@ void wp_progress(const uint8_t *text, size_t len) { @autoreleasepool {
 void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
     wp_progress(text, len);
     notes.stringValue = @"";
-    for (int i = 0; i < wp_count(); i++) roles[i].selected = false;
-    refresh();
+    for (int i=0; i<wp_count(); i++) {
+        roles[i].capture.state = NSControlStateValueOff;
+        roles[i].capture.enabled = roles[i].browser != NULL;
+    }
     advance.enabled = YES;
     if (!getenv("WP_VERIFY")) return;
     static int stop;
@@ -269,14 +316,24 @@ void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
                 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0];
             [NSApp sendEvent:event];
         }
-        notes.stringValue = @"Inspect draft preview";
-        if (tabs) [tabs selectTabViewItemAtIndex:1];
-        [(wp_count() > 1 ? reader : author) performClick:nil];
+        notes.stringValue = @"Inspect selection";
+        int slot = MIN(2, wp_count()-1);
+        Role *role = &roles[slot];
+        if (role->browser) {
+            NSRect original = role->pane.frame;
+            if (wp_count() > 1) {
+                [role->focus performClick:nil];
+                if (focused != slot || NSWidth(role->pane.frame) <= NSWidth(original)) abort();
+            }
+            [role->capture performClick:nil];
+            if (wp_count() > 1) [role->focus performClick:nil];
+            if (focused != -1 || !NSEqualRects(role->pane.frame, original) || !wp_selected(slot)) abort();
+        }
     }
     [advance performSelector:@selector(performClick:) withObject:nil afterDelay:0.5];
 } }
 
-// 0 end, 1 checkpoint, 2 + selection bits Next, 255 invalid input.
+// 0 end, 1 checkpoint, 2 Next, 255 invalid input.
 uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
     if (!delegate) @autoreleasepool { start(); }
     *len = 0;
@@ -289,7 +346,8 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [data getBytes:buf length:data.length];
             *len = data.length;
             summary.stringValue = @"Running…";
-            return 2 + roles[0].selected + 2 * (wp_count() > 1 && roles[1].selected);
+            for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
+            return 2;
         }
         if (panelHeight) {
             if (*len == cap) return 255;
@@ -321,15 +379,14 @@ void wp_close(void) {
         host->base.release(&host->base);
     }
     for (int i = 0; live && i < 80; i++) @autoreleasepool { cef_do_message_loop_work(); usleep(8000); }
-    tabs.delegate = nil;
+    [NSNotificationCenter.defaultCenter removeObserver:delegate];
     [delegate release];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         fprintf(stderr, "CEF shutdown timed out\n");
         _exit(75);
     });
     cef_shutdown();
-    for (int i=0; i<wp_count(); i++) [roles[i].pane release];
-    [tabs release];
+    [gallery release];
     [names release];
     free(roles);
 }
