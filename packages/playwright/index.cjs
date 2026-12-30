@@ -1,3 +1,4 @@
+const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
 const { spawn } = require('node:child_process')
 const { once } = require('node:events')
@@ -33,6 +34,7 @@ async function capturePane(page) {
 async function review(
   {
     chromium,
+    expect,
     output,
     profile,
     desktop = process.env.WP_DESKTOP,
@@ -113,14 +115,20 @@ async function review(
     const file = path.join(output, 'review.md')
     await fs.writeFile(file, '# Watchpoint review\n', { mode: 0o600 })
     const seen = new Set()
-    async function stop({ id, title, checks, next }) {
-      if (!/^[\w.-]+$/.test(id) || seen.has(id))
-        throw Error('Invalid or duplicate checkpoint')
-      seen.add(id)
-      const sequence = seen.size
+    const pending = []
+    let sequence = 0
+    async function send(type, { id, title, checks, next }) {
+      sequence++
       const line =
-        JSON.stringify({ ...identity, sequence, id, title, checks, next }) +
-        '\n'
+        JSON.stringify({
+          ...identity,
+          type,
+          sequence,
+          id,
+          title,
+          checks,
+          next,
+        }) + '\n'
       if (Buffer.byteLength(line) > 65536) throw Error('Checkpoint too large')
       app.stdin.write(line)
       let result
@@ -129,6 +137,21 @@ async function review(
         if (reply.done) throw Error('Review interrupted')
         result = JSON.parse(reply.value)
         if (
+          result?.version === 1 &&
+          result.run === identity.run &&
+          result.sequence < sequence
+        )
+          continue
+        if (
+          type === 'progress' &&
+          result?.type === 'ack' &&
+          result.version === 1 &&
+          result.run === identity.run &&
+          result.sequence === sequence
+        )
+          return
+        if (
+          type !== 'checkpoint' ||
           result?.version !== 1 ||
           result.type !== 'next' ||
           typeof result.note !== 'string' ||
@@ -137,6 +160,41 @@ async function review(
         )
           throw Error('Unsupported desktop command')
       } while (result.run !== identity.run || result.sequence !== sequence)
+      return result
+    }
+    function describe(role, text) {
+      if (
+        !identity.pages.includes(role) ||
+        typeof text !== 'string' ||
+        !text.trim()
+      )
+        throw Error('Expected role and description')
+      return role + ' — ' + text
+    }
+    async function stop(
+      { id, title, checks = [], next, lookFor },
+      final = false,
+    ) {
+      if (
+        typeof id !== 'string' ||
+        !/^[\w.-]+$/.test(id) ||
+        seen.has(id) ||
+        (!final && id === 'watchpoint.final')
+      )
+        throw Error('Invalid or duplicate checkpoint')
+      if (
+        ![title, next].every(
+          (text) => typeof text === 'string' && text.trim(),
+        ) ||
+        !Array.isArray(checks) ||
+        checks.some((text) => typeof text !== 'string')
+      )
+        throw Error('Invalid checkpoint description')
+      seen.add(id)
+      if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
+      checks = [...pending.splice(0), ...checks]
+      if (lookFor) checks.push('Look for — ' + lookFor)
+      const result = await send('checkpoint', { id, title, checks, next })
       let text =
         '\n## ' +
         id +
@@ -159,7 +217,26 @@ async function review(
       }
       await fs.appendFile(file, text)
     }
-    await run(pages, stop)
+    stop.progress = (role, text) =>
+      send('progress', { title: describe(role, text), checks: [], next: '' })
+    stop.skipped = (role, text) => pending.push('SKIP ' + describe(role, text))
+    stop.expect = assertions(expect, describe, pending)
+    stop.forRole = (role) => (actual, text) => stop.expect(role, actual, text)
+    try {
+      await run(pages, stop)
+    } finally {
+      if (pending.length)
+        await stop(
+          {
+            id: 'watchpoint.final',
+            title: 'Remaining checks',
+            next: 'Teardown',
+          },
+          true,
+        )
+      if (!seen.size)
+        await fs.appendFile(file, '\nNo inspection checkpoints reached.\n')
+    }
   } catch (error) {
     failed = true
     throw error

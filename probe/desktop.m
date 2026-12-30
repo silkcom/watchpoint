@@ -158,8 +158,11 @@ static void start(void) {
     [window orderFront:nil];
 }
 
-void wp_show(const uint8_t *text, size_t len) {
+void wp_progress(const uint8_t *text, size_t len) {
     summary.stringValue = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
+}
+void wp_show(const uint8_t *text, size_t len) {
+    wp_progress(text, len);
     notes.stringValue = @"";
     author.state = reader.state = NSControlStateValueOff;
     advance.enabled = YES;

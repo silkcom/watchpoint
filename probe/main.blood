@@ -4,6 +4,7 @@ extern service Desktop {
     fn open() -> bool = "wp_open"
     fn embed(side: i32) -> bool = "wp_embed"
     fn poll(mut buf: [u8], mut len: u64) -> u8 = "wp_poll"
+    fn progress(text: [u8]) = "wp_progress"
     fn show(text: [u8]) = "wp_show"
     fn close() = "wp_close"
     fn reply(text: [u8]) -> bool = "wp_reply"
@@ -31,6 +32,9 @@ fn describe(stop: Stop) -> str {
 }
 
 @derive(std.Json)
+struct Ack { version: i32, type: str, run: str, sequence: i32 }
+
+@derive(std.Json)
 struct Decision { version: i32, type: str, run: str, sequence: i32, note: str, left: bool, right: bool }
 
 fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
@@ -44,10 +48,17 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
         if event == 1 {
             let line = std.text.from_utf8_slice(buf[0..len])?
             let stop = std.json.decode<Stop>(line)?
-            if stop.version != 1 || stop.type != "checkpoint" || stop.sequence != sequence + 1 { return 3 }
+            if stop.version != 1 || stop.sequence != sequence + 1 { return 3 }
             if sequence > 0 && stop.run != run { return 3 }
             run = stop.run.clone()
             sequence = stop.sequence
+            if stop.type == "progress" {
+                Desktop.progress(std.bytes.of_str(stop.title))
+                let ack = Ack { version: 1, type: "ack", run: run.clone(), sequence: sequence }
+                if !Desktop.reply(std.bytes.of_str(std.json.encode(ack))) { return 4 }
+                continue
+            }
+            if stop.type != "checkpoint" { return 3 }
             let text = describe(stop)
             Desktop.show(std.bytes.of_str(text))
         } else {
