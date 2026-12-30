@@ -36,9 +36,9 @@ One desktop child hosts one scenario attempt. Pass its first two page IDs (disti
 Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
 
     {"version":1,"type":"checkpoint","run":"r1","scenario":"publish","variant":"draft","attempt":1,"pages":["author","reader"],"sequence":1,"id":"draft","title":"Draft ready","checks":["Reader sees Unpublished"],"next":"Publish"}
-    {"version":1,"type":"next","run":"r1","sequence":1,"note":"","left":false,"right":true}
+    {"version":1,"type":"next","run":"r1","sequence":1,"note":"","selected":[1]}
 
-Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The two booleans select screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
+Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The selected indices request screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
 
 ### Recording assertions
 
@@ -57,4 +57,10 @@ Supported comparisons display only numeric, boolean and null inputs. Strings, ob
 
 Supply one or more distinct IDs in `roles`. The first role stays on the left. Additional roles share the right pane as named tabs. Screenshot checkboxes follow page identity across switches and navigation. Closed pages remain labeled and unavailable for capture. Popups are blocked with a title-bar notice. Use a declared role for each independent session.
 
-The adapter sends the ordered IDs in `WP_ROLES`, separated by commas. Initial fragments after author and reader are role2, role3 and so on. Next returns zero-based screenshot indices in `selected`. Legacy left and right fields refer to the first two slots. Run the three-role check from a Playwright project with `WP_VERIFY=1 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/checks/roles.cjs"`.
+The adapter sends the ordered IDs in `WP_ROLES`, separated by commas. Initial fragments after author and reader are role2, role3 and so on. Next returns zero-based screenshot indices in `selected`. Run the three-role check from a Playwright project with `WP_VERIFY=1 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/checks/roles.cjs"`.
+
+### Execution modes
+
+Next runs one authored interval. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks always stop. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_DESKTOP. The host owns worker count and timeouts.
+
+Continue sends the same decision as Next with type `continue`. During continuous execution an optional checkpoint has type `running`. The desktop replies with a progress-style ack unless the reviewer requested a pause, in which case it awaits a decision.

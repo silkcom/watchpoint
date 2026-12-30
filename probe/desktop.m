@@ -32,7 +32,8 @@ static int right = 1;
 int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
 static NSTextField *summary, *notes;
-static NSButton *author, *reader, *advance;
+static NSButton *author, *reader, *advance, *resume;
+static bool continuous, pauseRequested;
 static bool submitted, ending;
 
 bool wp_selected(int slot) { return roles[slot].selected; }
@@ -65,7 +66,19 @@ static void refresh(void) {
     refresh();
 }
 - (void)advance:(id)sender {
-    if (!advance.enabled) return;
+    NSEvent *event = NSApp.currentEvent;
+    if (event.type == NSEventTypeLeftMouseUp && event.clickCount > 1) return;
+    if (event.type == NSEventTypeKeyDown && event.isARepeat) return;
+    if (!advance.enabled) {
+        if (sender == resume && continuous) {
+            pauseRequested = true;
+            resume.enabled = NO;
+        }
+        return;
+    }
+    continuous = sender == resume;
+    resume.title = @"Pause at next";
+    resume.enabled = continuous;
     submitted = true;
     advance.enabled = NO;
 }
@@ -236,12 +249,15 @@ static void start(void) {
         tabs.delegate = delegate;
         refresh();
         advance = [NSButton buttonWithTitle:@"Next" target:delegate action:@selector(advance:)];
+        resume = [NSButton buttonWithTitle:@"Continue" target:delegate action:@selector(advance:)];
+        resume.enabled = NO;
         advance.enabled = NO;
         add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
-        add(notes, 18, 16, 604, 24, NSViewWidthSizable);
-        add([NSTextField labelWithString:@"Screenshot"], 640, 18, 86, 20, NSViewMinXMargin);
-        add(author, 726, 18, 130, 20, NSViewMinXMargin);
-        add(reader, 856, 18, 130, 20, NSViewMinXMargin);
+        add(notes, 18, 16, 474, 24, NSViewWidthSizable);
+        add([NSTextField labelWithString:@"Screenshot"], 510, 18, 86, 20, NSViewMinXMargin);
+        add(author, 596, 18, 130, 20, NSViewMinXMargin);
+        add(reader, 726, 18, 130, 20, NSViewMinXMargin);
+        add(resume, 856, 10, 130, 36, NSViewMinXMargin);
         add(advance, 988, 10, 100, 36, NSViewMinXMargin);
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     }
@@ -252,11 +268,22 @@ static void start(void) {
 void wp_progress(const uint8_t *text, size_t len) {
     summary.stringValue = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
 }
+bool wp_running(const uint8_t *text, size_t len) {
+    if (pauseRequested) return false;
+    continuous = true;
+    resume.title = @"Pause at next";
+    resume.enabled = YES;
+    wp_progress(text, len);
+    return true;
+}
 void wp_show(const uint8_t *text, size_t len) {
     wp_progress(text, len);
     notes.stringValue = @"";
     for (int i = 0; i < wp_count(); i++) roles[i].selected = false;
     refresh();
+    pauseRequested = false;
+    resume.title = @"Continue";
+    resume.enabled = YES;
     advance.enabled = YES;
     if (!getenv("WP_VERIFY")) return;
     static int stop;
@@ -275,7 +302,7 @@ void wp_show(const uint8_t *text, size_t len) {
     [advance performSelector:@selector(performClick:) withObject:nil afterDelay:0.5];
 }
 
-// 0 end, 1 checkpoint, 2 + selection bits Next, 255 invalid input.
+// 0 end, 1 checkpoint, 2 Next, 6 Continue, 255 invalid input.
 uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
     if (!delegate) @autoreleasepool { start(); }
     *len = 0;
@@ -288,7 +315,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [data getBytes:buf length:data.length];
             *len = data.length;
             summary.stringValue = @"Running…";
-            return 2 + roles[0].selected + 2 * (wp_count() > 1 && roles[1].selected);
+            return continuous ? 6 : 2;
         }
         if (panelHeight) {
             if (*len == cap) return 255;
