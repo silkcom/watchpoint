@@ -37,3 +37,32 @@ for (const human of [false, true]) {
     },
   )
 }
+
+test('headless publishing checks the same text and closes Chromium', async () => {
+  let closed = false
+  const article = { textContent: 'Unpublished' }
+  const browser = {
+    newPage: async () => ({
+      setContent: async () => {},
+      locator: () => ({
+        innerText: async () => article.textContent,
+        inputValue: async () => 'New draft',
+        evaluate: async (fn, value) => fn(article, value),
+        textContent: async () => article.textContent,
+      }),
+    }),
+    close: async () => {
+      closed = true
+    },
+  }
+  const chromium = {
+    launch: async (options) => {
+      assert.ok(options.args.includes('--use-mock-keychain'))
+      return browser
+    },
+  }
+  await publish({ chromium, headless: true })
+  assert.equal(article.textContent, 'New draft')
+  assert.ok(closed)
+  await assert.rejects(publish({ chromium, headless: true }, true), /human/)
+})

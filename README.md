@@ -139,3 +139,18 @@ To revisit the first finding, set `EVIDENCE` to the first run’s printed direct
 Compare the new reader with the earlier screenshot. Check Still broken and advance to see a link in the new report. Remove the temporary directories when finished.
 
 Watchpoint source is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+
+## Local macOS release check
+
+Use Apple silicon macOS 15 or newer and Node.js 22 or newer. From the checkout, supply the trusted prebuilt app and its matching SDK with root LICENSE.txt and CREDITS.html. Choose an unused absolute directory outside the checkout.
+
+    export KIT="$(mktemp -d)/kit"
+    CEF_SDK=/absolute/sdk WATCHPOINT_APP=/absolute/Watchpoint.app ./stage.sh "$KIT"
+
+Keep the entire kit together when copying it to a private directory. The CLI starts the bundled app at its relative path. The CEF notices are in `cef/`. From a clean temporary npm project with Playwright and its Chromium installed, set KIT to the copied directory and run the following.
+
+    npm install --offline --ignore-scripts --no-audit --no-fund "$KIT/adapter.tgz"
+    node "$KIT/cli.cjs" -- node "$KIT/examples/pair.cjs"
+    node "$KIT/cli.cjs" --headless -- node "$KIT/examples/pair.cjs"
+
+Advance through both stops and inspect the Markdown evidence. Headless uses Playwright Chromium with the mock Keychain and the same assertions. It rejects human work and prior findings. Before distribution, inspect bundle contents, signatures, library paths, licenses and archive entries for unintended files or machine paths. The kit is an ad hoc local development build. Public signing, notarization, registration and publishing are separate steps.

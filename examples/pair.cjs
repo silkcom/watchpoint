@@ -5,6 +5,57 @@ const path = require('node:path')
 const { review } = require('../packages/playwright')
 
 async function publish(options, human = false) {
+  const journey = async ({ author, reader }, stop) => {
+    await author.setContent('<h1>Author</h1><textarea>First edition</textarea>')
+    await reader.setContent('<h1>Reader</h1><p>Unpublished</p>')
+    const article = reader.locator('p')
+    assert.equal(await article.innerText(), 'Unpublished')
+    await stop({
+      id: 'draft',
+      title: 'The author has a draft.',
+      checks: ['The reader sees Unpublished.'],
+      next: human
+        ? 'Ask the author for a second edition.'
+        : 'Publish the current text.',
+    })
+    if (human)
+      await stop.handoff({
+        id: 'edit',
+        role: 'author',
+        action:
+          'Replace the draft in the text box with exactly “Second edition”.',
+        next: 'Verify the edit and publish.',
+      })
+    const text = await author.locator('textarea').inputValue()
+    if (human) assert.equal(text, 'Second edition')
+    await article.evaluate((node, value) => (node.textContent = value), text)
+    assert.equal(await article.textContent(), text)
+    await stop({
+      id: 'published',
+      title: 'The draft is public.',
+      checks: [
+        ...(human ? ['The editor contains Second edition.'] : []),
+        'Reader text matches the author’s draft.',
+      ],
+      next: 'Close both pages.',
+    })
+  }
+  if (options.headless) {
+    if (human || options.previous)
+      throw Error('Cannot verify human work or previous findings headlessly')
+    const browser = await options.chromium.launch({
+      headless: true,
+      args: ['--use-mock-keychain'],
+    })
+    try {
+      return await journey(
+        { author: await browser.newPage(), reader: await browser.newPage() },
+        async () => {},
+      )
+    } finally {
+      await browser.close()
+    }
+  }
   return review(
     {
       ...options,
@@ -14,43 +65,7 @@ async function publish(options, human = false) {
       scenario: 'publish',
       variant: 'draft',
     },
-    async ({ author, reader }, stop) => {
-      await author.setContent(
-        '<h1>Author</h1><textarea>First edition</textarea>',
-      )
-      await reader.setContent('<h1>Reader</h1><p>Unpublished</p>')
-      const article = reader.locator('p')
-      assert.equal(await article.innerText(), 'Unpublished')
-      await stop({
-        id: 'draft',
-        title: 'The author has a draft.',
-        checks: ['The reader sees Unpublished.'],
-        next: human
-          ? 'Ask the author for a second edition.'
-          : 'Publish the current text.',
-      })
-      if (human)
-        await stop.handoff({
-          id: 'edit',
-          role: 'author',
-          action:
-            'Replace the draft in the text box with exactly “Second edition”.',
-          next: 'Verify the edit and publish.',
-        })
-      const text = await author.locator('textarea').inputValue()
-      if (human) assert.equal(text, 'Second edition')
-      await article.evaluate((node, value) => (node.textContent = value), text)
-      assert.equal(await article.textContent(), text)
-      await stop({
-        id: 'published',
-        title: 'The draft is public.',
-        checks: [
-          ...(human ? ['The editor contains Second edition.'] : []),
-          'Reader text matches the author’s draft.',
-        ],
-        next: 'Close both pages.',
-      })
-    },
+    journey,
   )
 }
 
@@ -77,6 +92,11 @@ async function main() {
     }
   }
 
+  if (process.env.WP_HEADLESS === '1') {
+    await publish({ chromium, headless: true, previous }, human)
+    console.log('Headless publication verified')
+    return
+  }
   const directory = await fs.mkdtemp(
     path.join(os.tmpdir(), 'watchpoint-example-'),
   )

@@ -41,6 +41,7 @@ const child = spawn(command, args, {
   stdio: 'inherit',
   env: {
     ...process.env,
+    WP_HEADLESS: headless ? '1' : undefined,
     WP_TARGET: target,
     WP_AUTOMATED_ONLY: automatedOnly ? '1' : undefined,
     WP_CONTINUOUS: continuous ? '1' : undefined,
