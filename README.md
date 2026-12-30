@@ -68,3 +68,16 @@ The adapter sends the ordered display names in `WP_ROLES`, separated by newlines
 Next runs one authored interval. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks always stop. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_DESKTOP. The host owns worker count and timeouts.
 
 Continue sends the same decision as Next with type `continue`. During continuous execution an optional checkpoint has type `running`. The desktop replies with a progress-style ack unless the reviewer requested a pause, in which case it awaits a decision.
+
+### Human work
+
+Declare `humanRequired: true` on review options and keep scenario setup inside the callback. With `--automated-only` before the launcher separator, review prints an exclusion and returns `{ excluded: true }` before opening the desktop or invoking setup. Map that result to a skip in the host runner. Without a desktop, declared human work otherwise throws as unverified. Undeclared handoffs throw.
+
+    await stop.handoff({
+      id: 'approval', role: 'reader',
+      action: 'In Drafts, click Approve and wait for a green badge.',
+      next: 'Verify publication'
+    })
+    await stop.expect('reader', badge, 'Approval badge').toHaveText('Approved')
+
+The handoff event waits for a finished decision even in continuous mode. Finished records reviewer confirmation and captures selected pages before returning. The optional note remains separate from the subsequent assertion. Pass Playwright Test's `testInfo` in review options to suspend the test budget at explicit stops and extend it by elapsed waiting time on return. Action and assertion timeouts stay unchanged. External deadlines still apply.
