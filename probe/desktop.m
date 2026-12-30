@@ -249,10 +249,11 @@ static void start(void) {
     [window orderFront:nil];
 }
 
-void wp_progress(const uint8_t *text, size_t len) {
+void wp_progress(const uint8_t *text, size_t len) { @autoreleasepool {
     summary.stringValue = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
-}
-void wp_show(const uint8_t *text, size_t len) {
+} }
+// Resizing may autorelease CEF views. Drain before the next page close.
+void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
     wp_progress(text, len);
     notes.stringValue = @"";
     for (int i = 0; i < wp_count(); i++) roles[i].selected = false;
@@ -273,7 +274,7 @@ void wp_show(const uint8_t *text, size_t len) {
         [(wp_count() > 1 ? reader : author) performClick:nil];
     }
     [advance performSelector:@selector(performClick:) withObject:nil afterDelay:0.5];
-}
+} }
 
 // 0 end, 1 checkpoint, 2 + selection bits Next, 255 invalid input.
 uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
