@@ -116,3 +116,26 @@ Pass a structured `previous` option to `review` for one fresh attempt. The host 
     }
 
 The floating panel shows prior evidence at matching stops in live execution order. Check **Still broken** before advancing to link a follow-up. Required work and failures still interrupt playback. Next seeks the next finding and resumes normal inspection after the last. Each optional protocol `previous` object carries the note, optional fix and screenshot basenames. The desktop resolves images within `WP_PRIOR` and returns a `broken` boolean with each decision.
+
+## Try the independent example
+
+From the checkout root, run `node --test checks/example.test.cjs` with Node.js 22 or newer. The page and desktop simulators exercise publishing and the human handoff without a browser, server or npm dependencies.
+
+For the live demo, follow [Build the experiment](#build-the-experiment) first. Start from the checkout root and install Playwright in a separate temporary directory.
+
+    export WATCHPOINT="$PWD"
+    cd "$(mktemp -d)"
+    npm init -y
+    npm install playwright
+    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
+
+At Draft, press Next. At Published, enter `Reader needs a title`, select the reader screenshot and press Next. Open `review.md` in the printed evidence directory. Keep that directory private. To repeat with a required human edit, run the same command with `--human` after `pair.cjs`. At the handoff, replace the author text with `Second edition` and click Finished. The example asserts the exact text before copying it to the reader.
+
+To revisit the first finding, set `EVIDENCE` to the first run’s printed directory and supply a trusted JSON array alongside its report.
+
+    (umask 077 && printf '%s\n' '[{"id":"published","note":"Reader needs a title","screenshots":["published-reader.png"]}]' > "$EVIDENCE/findings.json")
+    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs" --previous "$EVIDENCE/findings.json"
+
+Compare the new reader with the earlier screenshot. Check Still broken and advance to see a link in the new report. Remove the temporary directories when finished.
+
+Watchpoint source is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.

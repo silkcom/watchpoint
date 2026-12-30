@@ -48,9 +48,14 @@ input.on('line', (line) => {
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
-  if (event.id === 'approval') {
+  if (event.id === 'approval' || event.id === 'edit') {
     assert.equal(event.type, 'handoff')
-    assert.match(event.title, /reader — Click Approve until green/)
+    assert.match(
+      event.title,
+      event.id === 'edit'
+        ? /author — Replace.*Second edition/
+        : /reader — Click Approve until green/,
+    )
     setTimeout(
       () =>
         console.log(
