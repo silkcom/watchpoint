@@ -66,8 +66,18 @@ input.on('line', (line) => {
   assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }
+  if (event.id === 'typing') {
+    for (const note of ['old text', 'new text'])
+      console.log(
+        JSON.stringify({ ...command, type: 'draft', note, selected: [] }),
+      )
+    input.close()
+    process.stdin.destroy()
+    return
+  }
   if (event.id === 'fast') command.type = 'continue'
   if (event.id === 'third') command.selected = [2]
+  if (event.id === 'both') command.selected = [0, 1]
   if (event.id !== 'malformed') command.selected ??= []
   console.log(
     JSON.stringify({ ...command, sequence: sequence - 1, note: 'stale' }),

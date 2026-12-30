@@ -74,7 +74,7 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
             }
             Desktop.show(std.bytes.of_str(text), stop.type == "handoff")
         } else {
-            if event != 2 && event != 6 && event != 8 { return 3 }
+            if event != 2 && event != 6 && event != 7 && event != 8 { return 3 }
             let note = std.text.from_utf8_slice(buf[0..len])?
             let selected: Vec<i32> = []
             let i: i32 = 0
@@ -90,12 +90,14 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
 
 test "Continue and Next send distinct decisions" {
     assert command(2) == "next"
+    assert command(7) == "draft"
     assert command(6) == "continue"
     assert command(8) == "finished"
 }
 
 fn command(event: u8) -> str {
     if event == 8 { return "finished" }
+    if event == 7 { return "draft" }
     if event == 6 { return "continue" }
     "next"
 }
