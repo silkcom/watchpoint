@@ -67,6 +67,35 @@ input.on('line', (line) => {
     )
     return
   }
+  if (event.type === 'failure' || event.id === 'abort') {
+    const fatal = event.type === 'failure'
+    if (fatal) assert.match(event.title, /cannot resume/)
+    console.log(
+      JSON.stringify({
+        version: 1,
+        run,
+        sequence,
+        type: fatal ? 'skip' : 'end',
+        note: 'investigate ' + event.id,
+        selected: event.checks.length ? [] : [0],
+      }),
+    )
+    return
+  }
+  if (event.id === 'repair') {
+    assert.equal(event.type, 'recovery')
+    console.log(
+      JSON.stringify({
+        version: 1,
+        run,
+        sequence,
+        type: 'next',
+        note: 'repaired manually',
+        selected: [],
+      }),
+    )
+    return
+  }
   assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }

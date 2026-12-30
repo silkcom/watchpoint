@@ -165,7 +165,7 @@ test(
   },
 )
 
-test('uninstrumented errors escape without creating a stop', async (t) => {
+test('uninstrumented errors escape after a terminal stop', async (t) => {
   const options = await fixture(t)
   const original = Error('Native failure')
   await assert.rejects(
@@ -178,8 +178,8 @@ test('uninstrumented errors escape without creating a stop', async (t) => {
     path.join(options.output, 'review.md'),
     'utf8',
   )
-  assert.match(report, /No inspection checkpoints/)
-  assert.doesNotMatch(report, /##/)
+  assert.match(report, /cannot resume/)
+  assert.match(report, /Decision — skip/)
 })
 
 test('six named panes attach by slot regardless of discovery order', async (t) => {

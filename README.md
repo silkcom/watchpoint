@@ -87,3 +87,17 @@ The handoff event waits for a finished decision even in continuous mode. Finishe
 Run the host command for a single fresh scenario attempt. For example, use `--target publish draft loop 2` before the launcher separator to inspect occurrence 2 of checkpoint `loop` in scenario `publish`, variant `draft`. Supply a positive integer `occurrence` on each repeated stop or handoff and omit it for unique IDs. The equivalent review option is `target: { scenario: 'publish', variant: 'draft', id: 'loop', occurrence: 2 }`.
 
 Setup and earlier actions run normally. Required stops, handoffs and failures still wait during fast-forward. At the target, Next returns to ordinary inspection. A different scenario or variant is rejected before setup. A missing target or duplicate checkpoint fails the attempt.
+
+### Failure recovery
+
+Use a recovery boundary around a single action or assertion only when the next instruction is safe after manual repair.
+
+    await stop.recover(
+      { id: 'publish', title: 'Publish draft', next: 'Verify publication' },
+      () => publishButton.click()
+    )
+    await verifyPublication()
+
+A throw inside that action opens a `recovery` stop. Next resumes after the action once. Review still rejects with the original failure after the callback finishes. An uncaught scenario error opens a terminal `failure` stop without Next. Neither sends exception text to the desktop. Keep control calls outside recovery actions.
+
+Both stops allow Skip test and End run. Use the review option `onDecision(choice)` to record `skip` or `end` after selected captures. Let review reject and finish teardown. The host owns scheduling the next independent scenario on skip and stopping further scheduling on end. Keep failures in the suite result and disable automatic retries for destructive actions.

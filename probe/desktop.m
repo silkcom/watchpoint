@@ -33,7 +33,8 @@ static int focused = -1;
 int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
 static NSTextField *summary, *notes;
-static NSButton *advance, *resume;
+static NSButton *advance, *resume, *endRun;
+static uint8_t exitChoice;
 static bool continuous, pauseRequested;
 static bool submitted, ending, handoff, draft;
 
@@ -116,7 +117,12 @@ static void arrange(void) {
         }
         return;
     }
-    if (!handoff) continuous = sender == resume;
+    if (!endRun.hidden) {
+        if (sender == endRun) exitChoice = 10;
+        if (sender == resume) exitChoice = 9;
+        endRun.hidden = YES;
+        continuous = false;
+    } else if (!handoff) continuous = sender == resume;
     resume.title = @"Pause at next";
     resume.enabled = continuous;
     submitted = true;
@@ -305,7 +311,10 @@ static void start(void) {
         resume.enabled = NO;
         advance.enabled = NO;
         add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
-        add(notes, 18, 16, 820, 24, NSViewWidthSizable);
+        endRun = [NSButton buttonWithTitle:@"End run" target:delegate action:@selector(advance:)];
+        endRun.hidden = YES;
+        add(endRun, 750, 10, 106, 36, NSViewMinXMargin);
+        add(notes, 18, 16, 720, 24, NSViewWidthSizable);
         add(resume, 856, 10, 130, 36, NSViewMinXMargin);
         add(advance, 988, 10, 100, 36, NSViewMinXMargin);
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
@@ -326,8 +335,11 @@ bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
     return true;
 } }
 // Resizing may autorelease CEF views. Drain before the next page close.
-void wp_show(const uint8_t *text, size_t len, bool human) { @autoreleasepool {
+void wp_show(const uint8_t *text, size_t len, bool human, bool failure, bool terminal) { @autoreleasepool {
     handoff = human;
+    exitChoice = 0;
+    endRun.hidden = !failure;
+    advance.hidden = terminal;
     advance.title = human ? @"Finished" : @"Next";
     wp_progress(text, len);
     notes.enabled = YES;
@@ -337,10 +349,10 @@ void wp_show(const uint8_t *text, size_t len, bool human) { @autoreleasepool {
         roles[i].capture.enabled = roles[i].browser != NULL;
     }
     pauseRequested = false;
-    resume.title = @"Continue";
+    resume.title = failure ? @"Skip test" : @"Continue";
     resume.enabled = !human;
     advance.enabled = YES;
-    if (human || !getenv("WP_VERIFY")) return;
+    if (human || failure || !getenv("WP_VERIFY")) return;
     static int stop;
     if (!stop++) {
         [window setContentSize:NSMakeSize(1050, 660)];
@@ -384,6 +396,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             notes.enabled = NO;
             summary.stringValue = @"Running…";
             for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
+            if (exitChoice) return exitChoice;
             return handoff ? 8 : continuous ? 6 : 2;
         }
         if (panelHeight) {

@@ -46,6 +46,7 @@ async function review(
     target = process.env.WP_TARGET && JSON.parse(process.env.WP_TARGET),
     humanRequired = false,
     testInfo,
+    onDecision,
     chromium,
     expect,
     output,
@@ -157,6 +158,11 @@ async function review(
     let sequence = 0
     let continuous = process.env.WP_CONTINUOUS === '1'
     async function send(type, { id, occurrence, title, checks, next }) {
+      const choices = {
+        failure: ['skip', 'end'],
+        recovery: ['next', 'skip', 'end'],
+        handoff: ['finished'],
+      }[type] ?? ['next', 'continue']
       sequence++
       const line =
         JSON.stringify({
@@ -193,10 +199,7 @@ async function review(
         if (
           type === 'progress' ||
           result?.version !== 1 ||
-          (result.type !== 'draft' &&
-            (type === 'handoff'
-              ? result.type !== 'finished'
-              : !['next', 'continue'].includes(result.type))) ||
+          (result.type !== 'draft' && !choices.includes(result.type)) ||
           typeof result.note !== 'string' ||
           !Array.isArray(result.selected)
         )
@@ -218,13 +221,22 @@ async function review(
         throw Error('Expected role and description')
       return names[ids.indexOf(role)] + ' — ' + text
     }
-    async function stop(
+    // Never open another prompt after a protocol or persistence error.
+    let inStop = false
+    async function stop(options, failure) {
+      inStop = true
+      const decision = await inspect(options, failure)
+      inStop = false
+      return decision
+    }
+    async function inspect(
       { id, occurrence, title, checks = [], next, lookFor, required, handoff },
-      final = false,
+      failure,
     ) {
       const key = checkpointKey({ id, occurrence })
       if (handoff && !humanRequired) throw Error('Undeclared human work')
-      if (!final && id === 'watchpoint.final') throw Error('Invalid checkpoint')
+      if (id === 'watchpoint.final' && !failure)
+        throw Error('Invalid checkpoint')
       if (
         seen.has(key) ||
         (target?.id === id && !target.occurrence && occurrence)
@@ -250,13 +262,15 @@ async function review(
       if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
-      const type = handoff
-        ? 'handoff'
-        : (seeking || continuous) &&
-          !required &&
-          !checks.some((check) => check.startsWith('FAIL '))
-        ? 'running'
-        : 'checkpoint'
+      const type =
+        (failure !== 'final' && failure) ||
+        (handoff
+          ? 'handoff'
+          : (seeking || continuous) &&
+            !required &&
+            !checks.some((check) => check.startsWith('FAIL '))
+          ? 'running'
+          : 'checkpoint')
       await log.append(
         '\n' +
           new Date().toISOString() +
@@ -308,6 +322,41 @@ async function review(
         }
         await log.append('\n![' + role + '](' + name + ')\n')
       }
+      if (result.type === 'skip' || result.type === 'end') {
+        await onDecision?.(result.type)
+        return result.type
+      }
+    }
+    let recovered,
+      terminating = false
+    stop.recover = async ({ id, occurrence, title, next }, action) => {
+      const key = checkpointKey({ id, occurrence })
+      if (id === 'watchpoint.final' || seen.has(key))
+        throw Error('Invalid or duplicate recovery checkpoint')
+      if (
+        typeof action !== 'function' ||
+        ![title, next].every((text) => typeof text === 'string' && text.trim())
+      )
+        throw Error('Invalid recoverable action')
+      try {
+        await action()
+      } catch (error) {
+        recovered ??= { error }
+        terminating = true
+        try {
+          if (
+            await stop(
+              { id, occurrence, title: 'FAIL — ' + title, next },
+              'recovery',
+            )
+          )
+            throw error
+        } catch (reviewError) {
+          if (reviewError !== error) console.warn('Failure review interrupted')
+          throw error
+        }
+        terminating = false
+      }
     }
     stop.handoff = async ({ id, occurrence, role, action, next }) => {
       await stop({
@@ -327,15 +376,31 @@ async function review(
     try {
       await run(pages, stop)
       returned = true
+    } catch (error) {
+      if (!inStop && !terminating) {
+        try {
+          await stop(
+            {
+              id: 'watchpoint.final',
+              title: 'FAIL — scenario stopped and cannot resume',
+              next: 'Skip test or end run',
+            },
+            'failure',
+          )
+        } catch {
+          console.warn('Failure review interrupted')
+        }
+      }
+      throw error
     } finally {
-      if (pending.length)
+      if (returned && pending.length)
         await stop(
           {
             id: 'watchpoint.final',
             title: 'Remaining checks',
             next: 'Teardown',
           },
-          true,
+          'final',
         )
       if (seeking) {
         const reason =
@@ -345,6 +410,7 @@ async function review(
       }
       if (!seen.size) await log.append('\nNo inspection checkpoints reached.\n')
     }
+    if (recovered) throw recovered.error
     await log.append('\nScenario complete.\n')
   } catch (error) {
     failed = true

@@ -74,5 +74,5 @@ test('continuous waits for failure evidence before rethrowing the original asser
     path.join(options.output, 'review.md'),
     'utf8',
   )
-  assert.match(report, /    watchpoint.final/)
+  assert.match(report, /    investigate watchpoint.final/)
 })
