@@ -18,3 +18,24 @@ The CommonJS review helper accepts a Playwright chromium driver, an unused priva
 To check a freshly launched probe independently, run checks/embedded.cjs from a Playwright project with WP_PORT set to its debugging port. The check requires two blank labeled panes and tests input, per-pane cookies and local storage on the same origin, reload and resumption. It navigates both panes. Do not use it against a live review.
 
 This prototype has no release artifacts or supported external API yet.
+
+## Launch a local project
+
+From a trusted project directory with Playwright installed, set WATCHPOINT to the absolute path of this checkout. Build the desktop first. Try the standalone publishing example, editing the author draft at the first stop.
+
+    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
+
+Replace everything after `--` with your project's own command and arguments. The launcher preserves cwd, standard streams, host environment and exit status, adding WP_DESKTOP for the adapter. Supply a command that calls the adapter in a single worker. A command without integration runs normally without a window.
+
+Add `packages/playwright` as a local file dependency and import `review` from `@watchpoint/playwright`. This provisional package is private and takes the project's own chromium object. See [the example](examples/pair.cjs) for the API. Supply fresh output and profile paths and clean up the profile after review. The legacy probe helper defaults to the adjacent build. Run `node --test checks/*.test.cjs` for browser-free checks.
+
+### Local protocol v1
+
+One desktop child hosts one scenario attempt. Pass its two page IDs (distinct ASCII names up to ten characters starting with a letter, then letters, digits, underscore or hyphen) in WP_LEFT and WP_RIGHT. They identify the same page objects across navigation. The initial blank URL fragments author and reader identify the left and right slots. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
+
+Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
+
+    {"version":1,"type":"checkpoint","run":"r1","scenario":"publish","variant":"draft","attempt":1,"pages":["author","reader"],"sequence":1,"id":"draft","title":"Draft ready","checks":["Reader sees Unpublished"],"next":"Publish"}
+    {"version":1,"type":"next","run":"r1","sequence":1,"note":"","left":false,"right":true}
+
+Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. V1 supports checkpoint and Next only. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The two booleans select screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.

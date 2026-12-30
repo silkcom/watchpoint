@@ -140,15 +140,17 @@ static void start(void) {
         summary.selectable = YES;
         notes = [NSTextField textFieldWithString:@""];
         notes.placeholderString = @"Optional note";
-        author = [NSButton checkboxWithTitle:@"Author" target:nil action:NULL];
-        reader = [NSButton checkboxWithTitle:@"Reader" target:nil action:NULL];
+        NSString *left = [NSProcessInfo processInfo].environment[@"WP_LEFT"] ?: @"author";
+        NSString *right = [NSProcessInfo processInfo].environment[@"WP_RIGHT"] ?: @"reader";
+        author = [NSButton checkboxWithTitle:([left isEqual:@"author"] ? @"Author" : left) target:nil action:NULL];
+        reader = [NSButton checkboxWithTitle:([right isEqual:@"reader"] ? @"Reader" : right) target:nil action:NULL];
         advance = [NSButton buttonWithTitle:@"Next" target:delegate action:@selector(advance:)];
         advance.enabled = NO;
         add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
-        add(notes, 18, 16, 724, 24, NSViewWidthSizable);
-        add([NSTextField labelWithString:@"Screenshot"], 760, 18, 86, 20, NSViewMinXMargin);
-        add(author, 846, 18, 56, 20, NSViewMinXMargin);
-        add(reader, 905, 18, 74, 20, NSViewMinXMargin);
+        add(notes, 18, 16, 604, 24, NSViewWidthSizable);
+        add([NSTextField labelWithString:@"Screenshot"], 640, 18, 86, 20, NSViewMinXMargin);
+        add(author, 726, 18, 130, 20, NSViewMinXMargin);
+        add(reader, 856, 18, 130, 20, NSViewMinXMargin);
         add(advance, 988, 10, 100, 36, NSViewMinXMargin);
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     }

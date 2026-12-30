@@ -19,34 +19,41 @@ pub fn main() -> u8 {
 }
 
 test "show actual checks in order" {
-    assert describe(r#"{"title":"Draft ready","checks":["Draft saved","Reader sees Unpublished"],"next":"Publish"}"#)? == "Draft ready\nDraft saved\nReader sees Unpublished\nNext — Publish"
+    assert describe(std.json.decode<Stop>(r#"{"version":1,"type":"checkpoint","run":"sample","sequence":1,"title":"Draft ready","checks":["Draft saved","Reader sees Unpublished"],"next":"Publish"}"#)?) == "Draft ready\nDraft saved\nReader sees Unpublished\nNext — Publish"
 }
 
 @derive(std.Json)
-struct Stop { title: str, checks: Vec<str>, next: str }
+struct Stop { version: i32, type: str, run: str, sequence: i32, title: str, checks: Vec<str>, next: str }
 
-fn describe(line: str) -> str fails { std.json.Bad } {
-    let stop = std.json.decode<Stop>(line)?
+fn describe(stop: Stop) -> str {
     let checks = std.text.join(stop.checks, "\n")
     "${stop.title}\n$checks\nNext — ${stop.next}"
 }
 
 @derive(std.Json)
-struct Decision { note: str, author: bool, reader: bool }
+struct Decision { version: i32, type: str, run: str, sequence: i32, note: str, left: bool, right: bool }
 
 fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
     let buf = Vec.filled<u8>(65536, 0)
     let len: u64 = 0
+    let run = ""
+    let sequence: i32 = 0
     loop {
         let event = Desktop.poll(mut buf, mut len)
         if event == 0 { return 0 }
         if event == 1 {
-            let text = describe(std.text.from_utf8_slice(buf[0..len])?)?
+            let line = std.text.from_utf8_slice(buf[0..len])?
+            let stop = std.json.decode<Stop>(line)?
+            if stop.version != 1 || stop.type != "checkpoint" || stop.sequence != sequence + 1 { return 3 }
+            if sequence > 0 && stop.run != run { return 3 }
+            run = stop.run.clone()
+            sequence = stop.sequence
+            let text = describe(stop)
             Desktop.show(std.bytes.of_str(text))
         } else {
             if event > 5 { return 3 }
             let note = std.text.from_utf8_slice(buf[0..len])?
-            let answer = Decision { note: move note, author: event == 3 || event == 5, reader: event >= 4 }
+            let answer = Decision { version: 1, type: "next", run: run.clone(), sequence: sequence, note: move note, left: event == 3 || event == 5, right: event >= 4 }
             if !Desktop.reply(std.bytes.of_str(std.json.encode(answer))) { return 4 }
         }
     }
