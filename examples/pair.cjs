@@ -45,6 +45,7 @@ async function publish(options, human = false) {
       throw Error('Cannot verify human work or previous findings headlessly')
     const browser = await options.chromium.launch({
       headless: true,
+      channel: options.chrome ? 'chrome' : undefined,
       args: ['--use-mock-keychain'],
     })
     try {
@@ -77,6 +78,8 @@ async function main() {
   )
 
   const args = process.argv.slice(2)
+  const chrome = process.env.WP_HEADLESS === '1' && args[0] === '--chrome'
+  if (chrome) args.shift()
   const human = args[0] === '--human'
   if (human) args.shift()
   let previous
@@ -93,7 +96,7 @@ async function main() {
   }
 
   if (process.env.WP_HEADLESS === '1') {
-    await publish({ chromium, headless: true, previous }, human)
+    await publish({ chromium, headless: true, chrome, previous }, human)
     console.log('Headless publication verified')
     return
   }

@@ -154,3 +154,7 @@ Keep the entire kit together when copying it to a private directory. The CLI sta
     node "$KIT/cli.cjs" --headless -- node "$KIT/examples/pair.cjs"
 
 Advance through both stops and inspect the Markdown evidence. Headless uses Playwright Chromium with the mock Keychain and the same assertions. It rejects human work and prior findings. Before distribution, inspect bundle contents, signatures, library paths, licenses and archive entries for unintended files or machine paths. The kit is an ad hoc local development build. Public signing, notarization, registration and publishing are separate steps.
+
+To opt into an already installed Google Chrome for the headless example, append `--chrome` to the example arguments. This selects Playwright’s Chrome channel and retains the mock Keychain. The flag is only accepted in headless mode.
+
+    node "$KIT/cli.cjs" --headless -- node "$KIT/examples/pair.cjs" --chrome

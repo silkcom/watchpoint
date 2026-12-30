@@ -55,14 +55,20 @@ test('headless publishing checks the same text and closes Chromium', async () =>
       closed = true
     },
   }
+  const channels = []
   const chromium = {
     launch: async (options) => {
       assert.ok(options.args.includes('--use-mock-keychain'))
+      channels.push(options.channel)
+      assert.equal(options.headless, true)
       return browser
     },
   }
   await publish({ chromium, headless: true })
   assert.equal(article.textContent, 'New draft')
   assert.ok(closed)
+  article.textContent = 'Unpublished'
+  await publish({ chromium, headless: true, chrome: true })
+  assert.deepEqual(channels, [undefined, 'chrome'])
   await assert.rejects(publish({ chromium, headless: true }, true), /human/)
 })
