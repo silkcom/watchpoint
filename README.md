@@ -81,3 +81,9 @@ Declare `humanRequired: true` on review options and keep scenario setup inside t
     await stop.expect('reader', badge, 'Approval badge').toHaveText('Approved')
 
 The handoff event waits for a finished decision even in continuous mode. Finished records reviewer confirmation and captures selected pages before returning. The optional note remains separate from the subsequent assertion. Pass Playwright Test's `testInfo` in review options to suspend the test budget at explicit stops and extend it by elapsed waiting time on return. Action and assertion timeouts stay unchanged. External deadlines still apply.
+
+### Returning to one checkpoint
+
+Run the host command for a single fresh scenario attempt. For example, use `--target publish draft loop 2` before the launcher separator to inspect occurrence 2 of checkpoint `loop` in scenario `publish`, variant `draft`. Supply a positive integer `occurrence` on each repeated stop or handoff and omit it for unique IDs. The equivalent review option is `target: { scenario: 'publish', variant: 'draft', id: 'loop', occurrence: 2 }`.
+
+Setup and earlier actions run normally. Required stops, handoffs and failures still wait during fast-forward. At the target, Next returns to ordinary inspection. A different scenario or variant is rejected before setup. A missing target or duplicate checkpoint fails the attempt.

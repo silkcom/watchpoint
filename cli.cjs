@@ -9,10 +9,31 @@ if (automatedOnly) input.splice(input.indexOf('--automated-only'), 1)
 const headless = input[0] === '--headless'
 const continuous = input[0] === '--continuous'
 if (headless || continuous) input.shift()
+let target
+if (
+  !continuous &&
+  !headless &&
+  input[0] === '--target' &&
+  [4, 5].includes(input.indexOf('--'))
+) {
+  const [, scenario, variant, id, count] = input.splice(0, input.indexOf('--'))
+  const occurrence = count === undefined ? undefined : Number(count)
+  if (
+    !scenario ||
+    !variant ||
+    !/^[\w.-]+$/.test(id) ||
+    (count !== undefined &&
+      (!Number.isSafeInteger(occurrence) || occurrence < 1))
+  ) {
+    console.error('Invalid checkpoint target')
+    process.exit(2)
+  }
+  target = JSON.stringify({ scenario, variant, id, occurrence })
+}
 const [separator, command, ...args] = input
 if (separator !== '--' || !command) {
   console.error(
-    'Usage: node cli.cjs [--headless|--continuous] [--automated-only] -- command [args...]',
+    'Usage: node cli.cjs [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
   )
   process.exit(2)
 }
@@ -21,6 +42,7 @@ const child = spawn(command, args, {
   stdio: 'inherit',
   env: {
     ...process.env,
+    WP_TARGET: target,
     WP_AUTOMATED_ONLY: automatedOnly ? '1' : undefined,
     WP_CONTINUOUS: continuous ? '1' : undefined,
     WP_DESKTOP: headless

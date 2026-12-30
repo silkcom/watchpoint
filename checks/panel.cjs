@@ -39,7 +39,11 @@ input.on('line', (line) => {
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
-  if (event.id === 'routine') {
+  if (
+    event.id === 'routine' ||
+    event.id === 'inserted' ||
+    (event.id === 'loop' && event.occurrence === 1)
+  ) {
     assert.equal(event.type, 'running')
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return

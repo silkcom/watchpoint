@@ -32,8 +32,18 @@ async function capturePane(page) {
   }
 }
 
+function checkpointKey({ id, occurrence }) {
+  if (typeof id !== 'string' || !/^[\w.-]+$/.test(id))
+    throw Error('Invalid checkpoint')
+  if (occurrence === undefined) return id
+  if (!Number.isSafeInteger(occurrence) || occurrence < 1)
+    throw Error('Invalid occurrence')
+  return id + '@' + occurrence
+}
+
 async function review(
   {
+    target = process.env.WP_TARGET && JSON.parse(process.env.WP_TARGET),
     humanRequired = false,
     testInfo,
     chromium,
@@ -49,6 +59,9 @@ async function review(
   },
   run,
 ) {
+  const destination = target && checkpointKey(target)
+  if (target && (scenario !== target.scenario || variant !== target.variant))
+    throw Error('Unreachable target in this scenario or variant')
   if (humanRequired && process.env.WP_AUTOMATED_ONLY === '1') {
     console.error('Excluded human-required scenario', scenario, variant)
     return { excluded: true }
@@ -138,17 +151,19 @@ async function review(
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
     const log = await report(output, identity, source)
+    let seeking = !!target
     const seen = new Set()
     const pending = []
     let sequence = 0
     let continuous = process.env.WP_CONTINUOUS === '1'
-    async function send(type, { id, title, checks, next }) {
+    async function send(type, { id, occurrence, title, checks, next }) {
       sequence++
       const line =
         JSON.stringify({
           ...identity,
           type,
           sequence,
+          occurrence,
           id,
           title,
           checks,
@@ -204,17 +219,21 @@ async function review(
       return names[ids.indexOf(role)] + ' — ' + text
     }
     async function stop(
-      { id, title, checks = [], next, lookFor, required, handoff },
+      { id, occurrence, title, checks = [], next, lookFor, required, handoff },
       final = false,
     ) {
+      const key = checkpointKey({ id, occurrence })
       if (handoff && !humanRequired) throw Error('Undeclared human work')
+      if (!final && id === 'watchpoint.final') throw Error('Invalid checkpoint')
       if (
-        typeof id !== 'string' ||
-        !/^[\w.-]+$/.test(id) ||
-        seen.has(id) ||
-        (!final && id === 'watchpoint.final')
-      )
-        throw Error('Invalid or duplicate checkpoint')
+        seen.has(key) ||
+        (target?.id === id && !target.occurrence && occurrence)
+      ) {
+        await log.append(
+          '\nAmbiguous target or duplicate checkpoint ' + key + '\n',
+        )
+        throw Error('Ambiguous target or duplicate checkpoint')
+      }
       if (
         ![title, next].every(
           (text) => typeof text === 'string' && text.trim(),
@@ -223,13 +242,17 @@ async function review(
         checks.some((text) => typeof text !== 'string')
       )
         throw Error('Invalid checkpoint description')
-      seen.add(id)
+      seen.add(key)
+      if (seeking && destination === key) {
+        seeking = false
+        continuous = false
+      }
       if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
       const type = handoff
         ? 'handoff'
-        : continuous &&
+        : (seeking || continuous) &&
           !required &&
           !checks.some((check) => check.startsWith('FAIL '))
         ? 'running'
@@ -238,7 +261,7 @@ async function review(
         '\n' +
           new Date().toISOString() +
           '\n\n## ' +
-          id +
+          key +
           ' — ' +
           title +
           '\n\n' +
@@ -252,7 +275,7 @@ async function review(
       if (timeout) testInfo.setTimeout(0)
       let result
       try {
-        result = await send(type, { id, title, checks, next })
+        result = await send(type, { id, occurrence, title, checks, next })
       } finally {
         if (timeout)
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - started))
@@ -269,7 +292,7 @@ async function review(
         await log.append('\nFinished — reviewer confirmed completion.\n')
       for (const [index, role] of identity.pages.entries()) {
         if (!selected.includes(index)) continue
-        const name = id + '-' + role + '.png'
+        const name = key + '-' + role + '.png'
         try {
           if (pages[role].isClosed?.()) throw Error('Closed page')
           await fs.writeFile(
@@ -286,16 +309,24 @@ async function review(
         await log.append('\n![' + role + '](' + name + ')\n')
       }
     }
-    stop.handoff = async ({ id, role, action, next }) => {
-      await stop({ id, title: describe(role, action), next, handoff: true })
+    stop.handoff = async ({ id, occurrence, role, action, next }) => {
+      await stop({
+        id,
+        occurrence,
+        title: describe(role, action),
+        next,
+        handoff: true,
+      })
     }
     stop.progress = (role, text) =>
       send('progress', { title: describe(role, text), checks: [], next: '' })
     stop.skipped = (role, text) => pending.push('SKIP ' + describe(role, text))
     stop.expect = assertions(expect, describe, pending)
     stop.forRole = (role) => (actual, text) => stop.expect(role, actual, text)
+    let returned = false
     try {
       await run(pages, stop)
+      returned = true
     } finally {
       if (pending.length)
         await stop(
@@ -306,6 +337,12 @@ async function review(
           },
           true,
         )
+      if (seeking) {
+        const reason =
+          (returned ? 'Missing' : 'Unreachable') + ' target ' + destination
+        await log.append('\n' + reason + '\n')
+        if (returned) throw Error(reason)
+      }
       if (!seen.size) await log.append('\nNo inspection checkpoints reached.\n')
     }
     await log.append('\nScenario complete.\n')
