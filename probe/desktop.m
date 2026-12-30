@@ -35,7 +35,7 @@ static int live, panelHeight;
 static NSTextField *summary, *notes;
 static NSButton *advance, *resume;
 static bool continuous, pauseRequested;
-static bool submitted, ending;
+static bool submitted, ending, handoff;
 
 bool wp_selected(int slot) { return roles[slot].capture.state == NSControlStateValueOn; }
 
@@ -113,7 +113,7 @@ static void arrange(void) {
         }
         return;
     }
-    continuous = sender == resume;
+    if (!handoff) continuous = sender == resume;
     resume.title = @"Pause at next";
     resume.enabled = continuous;
     submitted = true;
@@ -322,7 +322,9 @@ bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
     return true;
 } }
 // Resizing may autorelease CEF views. Drain before the next page close.
-void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
+void wp_show(const uint8_t *text, size_t len, bool human) { @autoreleasepool {
+    handoff = human;
+    advance.title = human ? @"Finished" : @"Next";
     wp_progress(text, len);
     notes.stringValue = @"";
     for (int i=0; i<wp_count(); i++) {
@@ -331,9 +333,9 @@ void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
     }
     pauseRequested = false;
     resume.title = @"Continue";
-    resume.enabled = YES;
+    resume.enabled = !human;
     advance.enabled = YES;
-    if (!getenv("WP_VERIFY")) return;
+    if (human || !getenv("WP_VERIFY")) return;
     static int stop;
     if (!stop++) {
         [window setContentSize:NSMakeSize(1050, 660)];
@@ -374,7 +376,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             *len = data.length;
             summary.stringValue = @"Running…";
             for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
-            return continuous ? 6 : 2;
+            return handoff ? 8 : continuous ? 6 : 2;
         }
         if (panelHeight) {
             if (*len == cap) return 255;

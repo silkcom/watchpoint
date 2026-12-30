@@ -44,6 +44,25 @@ input.on('line', (line) => {
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
+  if (event.id === 'approval') {
+    assert.equal(event.type, 'handoff')
+    assert.match(event.title, /reader — Click Approve until green/)
+    setTimeout(
+      () =>
+        console.log(
+          JSON.stringify({
+            version: 1,
+            type: 'finished',
+            run,
+            sequence,
+            note: 'optional comment',
+            selected: [],
+          }),
+        ),
+      500,
+    )
+    return
+  }
   assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }

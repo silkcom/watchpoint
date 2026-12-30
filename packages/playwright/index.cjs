@@ -33,6 +33,8 @@ async function capturePane(page) {
 
 async function review(
   {
+    humanRequired = false,
+    testInfo,
     chromium,
     expect,
     output,
@@ -45,6 +47,12 @@ async function review(
   },
   run,
 ) {
+  if (humanRequired && process.env.WP_AUTOMATED_ONLY === '1') {
+    console.error('Excluded human-required scenario', scenario, variant)
+    return { excluded: true }
+  }
+  if (humanRequired && !desktop)
+    throw Error('Unverified human work in headless run')
   if (!desktop || !path.isAbsolute(desktop))
     throw Error('Launch through Watchpoint')
   if (!Array.isArray(roles) || !roles.length)
@@ -169,13 +177,15 @@ async function review(
         if (
           type === 'progress' ||
           result?.version !== 1 ||
-          !['next', 'continue'].includes(result.type) ||
+          (type === 'handoff'
+            ? result.type !== 'finished'
+            : !['next', 'continue'].includes(result.type)) ||
           typeof result.note !== 'string' ||
           !Array.isArray(result.selected)
         )
           throw Error('Unsupported desktop command')
       } while (result.run !== identity.run || result.sequence !== sequence)
-      continuous = result.type === 'continue'
+      if (type !== 'handoff') continuous = result.type === 'continue'
       return result
     }
     function describe(role, text) {
@@ -188,9 +198,10 @@ async function review(
       return names[ids.indexOf(role)] + ' — ' + text
     }
     async function stop(
-      { id, title, checks = [], next, lookFor, required },
+      { id, title, checks = [], next, lookFor, required, handoff },
       final = false,
     ) {
+      if (handoff && !humanRequired) throw Error('Undeclared human work')
       if (
         typeof id !== 'string' ||
         !/^[\w.-]+$/.test(id) ||
@@ -210,13 +221,24 @@ async function review(
       if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
-      const type =
-        continuous &&
-        !required &&
-        !checks.some((check) => check.startsWith('FAIL '))
-          ? 'running'
-          : 'checkpoint'
-      const result = await send(type, { id, title, checks, next })
+      const type = handoff
+        ? 'handoff'
+        : continuous &&
+          !required &&
+          !checks.some((check) => check.startsWith('FAIL '))
+        ? 'running'
+        : 'checkpoint'
+      const timeout = type !== 'running' && testInfo?.timeout
+      const started = performance.now()
+      if (timeout) testInfo.setTimeout(0)
+      let result
+      try {
+        result = await send(type, { id, title, checks, next })
+      } finally {
+        if (timeout)
+          testInfo.setTimeout(timeout + Math.ceil(performance.now() - started))
+      }
+      if (handoff) checks.push('Finished — reviewer confirmed completion')
       const { selected } = result
       if (
         selected.some(
@@ -247,6 +269,9 @@ async function review(
         text += '\n![' + role + '](' + name + ')\n'
       }
       await fs.appendFile(file, text)
+    }
+    stop.handoff = async ({ id, role, action, next }) => {
+      await stop({ id, title: describe(role, action), next, handoff: true })
     }
     stop.progress = (role, text) =>
       send('progress', { title: describe(role, text), checks: [], next: '' })
