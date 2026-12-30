@@ -120,3 +120,100 @@ test('third role capture survives navigation, reordering and another page closin
     ['third-editor.png'],
   )
 })
+
+let playwright
+try {
+  playwright = require.resolve('@playwright/test', { paths: [process.cwd()] })
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error
+}
+
+test(
+  'a real Playwright failure keeps its actual value before teardown',
+  { skip: !playwright && 'Run from a Playwright Test project' },
+  async (t) => {
+    const options = await fixture(t)
+    options.expect = require(playwright).expect
+    await assert.rejects(
+      review(options, async (_, stop) => {
+        stop.expect('reader', false, 'Draft visible to reader').toBe(false)
+        await stop({
+          id: 'private-draft',
+          title: 'Draft stays private',
+          lookFor: 'A draft excerpt in the reader view',
+          next: 'Publish',
+        })
+        stop.expect('author', 0, 'Published article count').toBe(1)
+      }),
+      /Received: 0/,
+    )
+    const report = await fs.readFile(
+      path.join(options.output, 'review.md'),
+      'utf8',
+    )
+    assert.match(
+      report,
+      /PASS reader — Draft visible to reader.*expected false, observed false/,
+    )
+    assert.match(report, /Look for — A draft excerpt in the reader view/)
+    assert.match(
+      report,
+      /## watchpoint.final.*\n\n- FAIL author — Published article count.*expected 1, observed 0/,
+    )
+    assert.equal(report.split('Draft visible to reader').length, 2)
+  },
+)
+
+test(
+  'progress and skipped checks stay distinct from matcher results on retries',
+  { skip: !playwright && 'Run from a Playwright Test project' },
+  async (t) => {
+    const options = await fixture(t)
+    options.expect = require(playwright).expect
+    await review(options, async (_, stop) => {
+      await stop.progress('author', 'Checking revision')
+      const expect = stop.forRole('author')
+      expect({ revision: 1 }, 'Revision').toEqual({ revision: 1 })
+      expect(false, 'Published').not.toBe(true)
+      expect('private-string').toBe('private-string')
+      expect(123).toBeTruthy()
+      await expect(Promise.resolve(4), 'Read count').resolves.toBe(4)
+      stop.skipped('reader', 'Article heading')
+      await stop({ id: 'view', title: 'Inspected', next: 'Close' })
+    })
+    const report = await fs.readFile(
+      path.join(options.output, 'review.md'),
+      'utf8',
+    )
+    assert.match(report, /Retry 1/)
+    assert.match(report, /PASS author — Revision.*observed unavailable/)
+    assert.match(
+      report,
+      /PASS author — Published.*not.toBe.*expected true, observed false/,
+    )
+    assert.match(report, /PASS author .*toBeTruthy.*unsupported matcher/)
+    assert.match(
+      report,
+      /Read count.*resolves.toBe.*expected 4, observed unavailable/,
+    )
+    assert.match(report, /SKIP reader — Article heading/)
+    assert.doesNotMatch(report, /watchpoint.final|private-string/)
+  },
+)
+
+test('uninstrumented errors escape without creating a stop', async (t) => {
+  const options = await fixture(t)
+  const original = Error('Native failure')
+  await assert.rejects(
+    review(options, async () => {
+      throw original
+    }),
+    (error) => error === original,
+  )
+  const report = await fs.readFile(
+    path.join(options.output, 'review.md'),
+    'utf8',
+  )
+  assert.match(report, /No inspection checkpoints/)
+  assert.doesNotMatch(report, /##/)
+})

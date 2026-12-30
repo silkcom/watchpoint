@@ -21,7 +21,7 @@ input.on('close', () => server.close())
 input.on('line', (line) => {
   const event = JSON.parse(line)
   assert.equal(event.version, 1)
-  assert.equal(event.type, 'checkpoint')
+
   assert.equal(event.sequence, ++sequence)
   assert(event.run)
   run ??= event.run
@@ -38,6 +38,12 @@ input.on('line', (line) => {
     [process.env.WP_LEFT, process.env.WP_RIGHT],
     event.pages.slice(0, 2),
   )
+  if (event.type === 'progress') {
+    assert.equal(event.title, 'author — Checking revision')
+    console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
+    return
+  }
+  assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }
   if (event.id === 'third') command.selected = [2]

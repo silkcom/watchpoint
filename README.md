@@ -31,14 +31,27 @@ Add `packages/playwright` as a local file dependency and import `review` from `@
 
 ### Local protocol v1
 
-One desktop child hosts one scenario attempt. Pass its two page IDs (distinct ASCII names up to ten characters starting with a letter, then letters, digits, underscore or hyphen) in WP_LEFT and WP_RIGHT. They identify the same page objects across navigation. The initial blank URL fragments author and reader identify the left and right slots. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
+One desktop child hosts one scenario attempt. Pass its first two page IDs (distinct ASCII names up to ten characters starting with a letter, then letters, digits, underscore or hyphen) in WP_LEFT and WP_RIGHT. They identify the same page objects across navigation. The initial blank URL fragments author and reader identify the left and right slots. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
 
 Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
 
     {"version":1,"type":"checkpoint","run":"r1","scenario":"publish","variant":"draft","attempt":1,"pages":["author","reader"],"sequence":1,"id":"draft","title":"Draft ready","checks":["Reader sees Unpublished"],"next":"Publish"}
     {"version":1,"type":"next","run":"r1","sequence":1,"note":"","left":false,"right":true}
 
-Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. V1 supports checkpoint and Next only. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The two booleans select screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
+Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The two booleans select screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
+
+### Recording assertions
+
+Supply the host's hard Playwright Test `expect` to `review({expect, ...}, callback)`. Within the callback use the role-bound function for standard assertions.
+
+    await stop.progress('reader', 'Checking draft visibility')
+    const expect = stop.forRole('reader')
+    expect(draftVisible, 'Draft visible to reader').toBe(false)
+    await stop({ id: 'private-draft', title: 'Draft stays private', lookFor: 'A draft excerpt in the reader view', next: 'Publish' })
+
+Equivalently use `stop.expect('reader', draftVisible, 'Draft visible to reader').toBe(false)`. Await asynchronous matchers. The next stop collects outcomes including throws, and remaining checks trigger a reserved `watchpoint.final` stop before teardown. Supply one-based scenario attempt and explicitly report skipped checks with `stop.skipped(role, description)`. Independent expect imports, soft assertions and internal polling retries are outside this adapter's coverage.
+
+Supported comparisons display only numeric, boolean and null inputs. Strings, objects and locator observations remain unavailable. Unknown matchers report the call outcome without values. Use only non-sensitive data in comparisons and authored descriptions. Run adapter tests from a project with @playwright/test installed to include real matcher coverage.
 
 ### Additional sessions
 
