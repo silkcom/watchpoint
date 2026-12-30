@@ -1,3 +1,4 @@
+const { report } = require('./report.cjs')
 const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
 const { spawn } = require('node:child_process')
@@ -39,6 +40,7 @@ async function review(
     profile,
     desktop = process.env.WP_DESKTOP,
     scenario = 'default',
+    source = scenario,
     variant = 'default',
     attempt = 1,
     roles = ['Browser'],
@@ -127,8 +129,7 @@ async function review(
       pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
-    const file = path.join(output, 'review.md')
-    await fs.writeFile(file, '# Watchpoint review\n', { mode: 0o600 })
+    const log = await report(output, identity, source)
     const seen = new Set()
     const pending = []
     let sequence = 0
@@ -148,7 +149,7 @@ async function review(
       if (Buffer.byteLength(line) > 65536) throw Error('Checkpoint too large')
       app.stdin.write(line)
       let result
-      do {
+      while (true) {
         const reply = await lines.next()
         if (reply.done) throw Error('Review interrupted')
         result = JSON.parse(reply.value)
@@ -169,12 +170,16 @@ async function review(
         if (
           type === 'progress' ||
           result?.version !== 1 ||
-          !['next', 'continue'].includes(result.type) ||
+          !['draft', 'next', 'continue'].includes(result.type) ||
           typeof result.note !== 'string' ||
           !Array.isArray(result.selected)
         )
           throw Error('Unsupported desktop command')
-      } while (result.run !== identity.run || result.sequence !== sequence)
+        if (result.run !== identity.run || result.sequence !== sequence)
+          continue
+        if (result.type !== 'draft') break
+        await log.draft(result.note)
+      }
       continuous = result.type === 'continue'
       return result
     }
@@ -216,6 +221,19 @@ async function review(
         !checks.some((check) => check.startsWith('FAIL '))
           ? 'running'
           : 'checkpoint'
+      await log.append(
+        '\n' +
+          new Date().toISOString() +
+          '\n\n## ' +
+          id +
+          ' — ' +
+          title +
+          '\n\n' +
+          checks.map((s) => '- ' + s).join('\n') +
+          '\n\nNext — ' +
+          next +
+          '\n',
+      )
       const result = await send(type, { id, title, checks, next })
       const { selected } = result
       if (
@@ -224,29 +242,25 @@ async function review(
         )
       )
         throw Error('Unsupported capture selection')
-      let text =
-        '\n## ' +
-        id +
-        ' — ' +
-        title +
-        '\n\n' +
-        checks.map((s) => '- ' + s).join('\n') +
-        '\n'
-      if (result.note)
-        text += '\n    ' + result.note.replaceAll('\n', '\n    ') + '\n'
+      await log.decision(result)
       for (const [index, role] of identity.pages.entries()) {
         if (!selected.includes(index)) continue
-        if (pages[role].isClosed?.())
-          throw Error('Closed capture target: ' + role)
         const name = id + '-' + role + '.png'
-        await fs.writeFile(
-          path.join(output, name),
-          await capturePane(pages[role]),
-          { mode: 0o600 },
-        )
-        text += '\n![' + role + '](' + name + ')\n'
+        try {
+          if (pages[role].isClosed?.()) throw Error('Closed page')
+          await fs.writeFile(
+            path.join(output, name),
+            await capturePane(pages[role]),
+            { mode: 0o600, flag: 'wx' },
+          )
+        } catch {
+          const warning = 'Capture failed for ' + role
+          console.warn(warning)
+          await log.append('\n' + warning + '\n')
+          continue
+        }
+        await log.append('\n![' + role + '](' + name + ')\n')
       }
-      await fs.appendFile(file, text)
     }
     stop.progress = (role, text) =>
       send('progress', { title: describe(role, text), checks: [], next: '' })
@@ -265,9 +279,9 @@ async function review(
           },
           true,
         )
-      if (!seen.size)
-        await fs.appendFile(file, '\nNo inspection checkpoints reached.\n')
+      if (!seen.size) await log.append('\nNo inspection checkpoints reached.\n')
     }
+    await log.append('\nScenario complete.\n')
   } catch (error) {
     failed = true
     throw error

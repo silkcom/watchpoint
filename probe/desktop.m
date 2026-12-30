@@ -35,7 +35,7 @@ static int live, panelHeight;
 static NSTextField *summary, *notes;
 static NSButton *advance, *resume;
 static bool continuous, pauseRequested;
-static bool submitted, ending;
+static bool submitted, ending, draft;
 
 bool wp_selected(int slot) { return roles[slot].capture.state == NSControlStateValueOn; }
 
@@ -88,9 +88,12 @@ static void arrange(void) {
         r->pane.frame = NSMakeRect(2, 2, tw-4, th-38);
     }
 }
-@interface CloseDelegate : NSObject <NSWindowDelegate>
+@interface CloseDelegate : NSObject <NSWindowDelegate, NSTextFieldDelegate>
 @end
 @implementation CloseDelegate
+- (void)controlTextDidChange:(NSNotification *)notification {
+    draft = advance.enabled;
+}
 - (void)windowDidResize:(NSNotification *)notification { arrange(); }
 - (void)scrolled:(NSNotification *)notification {
     if (focused < 0) return;
@@ -158,7 +161,6 @@ static void closed(cef_life_span_handler_t *self, cef_browser_t *browser) {
         if (role->identifier != browser->get_identifier(browser)) continue;
         role->browser->base.release(&role->browser->base);
         role->browser = NULL;
-        role->capture.state = NSControlStateValueOff;
         role->capture.enabled = role->focus.enabled = NO;
         role->name.stringValue = [names[i] stringByAppendingString:@" (closed)"];
         NSTextField *message = [NSTextField labelWithString:@"Browser closed"];
@@ -295,7 +297,9 @@ static void start(void) {
         summary = [NSTextField wrappingLabelWithString:@"Running…"];
         summary.selectable = YES;
         notes = [NSTextField textFieldWithString:@""];
-        notes.placeholderString = @"Optional note";
+        notes.placeholderString = @"Optional note · Selected screenshots may include sensitive information";
+        notes.delegate = delegate;
+        notes.enabled = NO;
         advance = [NSButton buttonWithTitle:@"Next" target:delegate action:@selector(advance:)];
         resume = [NSButton buttonWithTitle:@"Continue" target:delegate action:@selector(advance:)];
         resume.enabled = NO;
@@ -324,6 +328,7 @@ bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
 // Resizing may autorelease CEF views. Drain before the next page close.
 void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
     wp_progress(text, len);
+    notes.enabled = YES;
     notes.stringValue = @"";
     for (int i=0; i<wp_count(); i++) {
         roles[i].capture.state = NSControlStateValueOff;
@@ -360,18 +365,21 @@ void wp_show(const uint8_t *text, size_t len) { @autoreleasepool {
     [advance performSelector:@selector(performClick:) withObject:nil afterDelay:0.5];
 } }
 
-// 0 end, 1 checkpoint, 2 Next, 6 Continue, 255 invalid input.
+// 0 end, 1 checkpoint, 2 Next, 6 Continue, 7 draft, 255 invalid input.
 uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
     if (!window.delegate) @autoreleasepool { start(); }
     *len = 0;
     while (!ending && (panelHeight || live)) @autoreleasepool {
         cef_do_message_loop_work();
-        if (submitted) {
-            submitted = false;
+        if (submitted || draft) {
+            draft = false;
             NSData *data = [notes.stringValue dataUsingEncoding:NSUTF8StringEncoding];
             if (data.length > cap) return 255;
             [data getBytes:buf length:data.length];
             *len = data.length;
+            if (!submitted) return 7;
+            submitted = false;
+            notes.enabled = NO;
             summary.stringValue = @"Running…";
             for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
             return continuous ? 6 : 2;

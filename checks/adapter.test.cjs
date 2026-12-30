@@ -214,3 +214,48 @@ test('no role list opens a single neutral browser', async (t) => {
     await stop({ id: 'solo', title: 'Review', next: 'End' })
   })
 })
+
+test('a closed selection preserves the note and remaining captures before resuming', async (t) => {
+  const options = await fixture(t)
+  const read = () => fs.readFile(path.join(options.output, 'review.md'), 'utf8')
+  await review(options, async ({ author, reader }, stop) => {
+    author.isClosed = () => true
+    reader.context = () => ({
+      newCDPSession: async () => ({
+        send: async () => {
+          assert.match(await read(), /    both/)
+          return { data: 'YWJj' }
+        },
+        detach: async () => {},
+      }),
+    })
+    await stop({ id: 'both', title: 'Visible', next: 'Hide' })
+    const report = await read()
+    assert.match(report, /Capture failed.*author/)
+    assert.match(report, /!\[reader\]\(both-reader.png\)/)
+    assert.equal(
+      await fs.readFile(path.join(options.output, 'both-reader.png'), 'utf8'),
+      'abc',
+    )
+  })
+})
+
+test('an interrupted review keeps the latest draft and unfinished checkpoint', async (t) => {
+  const options = await fixture(t)
+  options.source = 'tests/publish.spec.js'
+  await assert.rejects(
+    review(options, async (_, stop) => {
+      await stop({ id: 'typing', title: 'Edited', next: 'Publish' })
+    }),
+    /Review interrupted/,
+  )
+  const report = await fs.readFile(
+    path.join(options.output, 'review.md'),
+    'utf8',
+  )
+  assert.match(report, /tests\/publish.spec.js/)
+  assert.match(report, /## typing/)
+  assert.match(report, /Draft\s+new text/)
+  assert.match(report, /Unfinished/)
+  assert.doesNotMatch(report, /old text/)
+})
