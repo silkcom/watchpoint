@@ -90,9 +90,14 @@ static void arrange(void) {
         r->pane.frame = NSMakeRect(2, 2, tw-4, th-38);
     }
 }
-@interface CloseDelegate : NSObject <NSWindowDelegate, NSTextFieldDelegate>
+@interface CloseDelegate : NSObject <NSWindowDelegate, NSTextFieldDelegate, NSApplicationDelegate>
 @end
 @implementation CloseDelegate
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)visible {
+    if (window.miniaturized) [window deminiaturize:nil];
+    [window makeKeyAndOrderFront:nil];
+    return NO;
+}
 - (void)controlTextDidChange:(NSNotification *)notification {
     draft = advance.enabled;
 }
@@ -324,7 +329,29 @@ static void start(void) {
         add(advance, 988, 10, 100, 36, NSViewMinXMargin);
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     }
+    // The CLI starts the executable directly. Give it a normal Dock tile
+    // without activating it over the user's current application.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    NSApp.delegate = delegate;
     [NSApp finishLaunching];
+    NSApp.applicationIconImage = [NSImage imageWithSize:NSMakeSize(128, 128)
+        flipped:NO drawingHandler:^BOOL(NSRect bounds) {
+            [[NSColor colorWithSRGBRed:0.07 green:0.11 blue:0.19 alpha:1] setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSInsetRect(bounds, 7, 7)
+                                             xRadius:26 yRadius:26] fill];
+            [[NSColor colorWithSRGBRed:0.2 green:0.92 blue:0.83 alpha:1] setStroke];
+            NSBezierPath *ring = [NSBezierPath bezierPathWithOvalInRect:NSInsetRect(bounds, 23, 23)];
+            ring.lineWidth = 8;
+            [ring stroke];
+            [NSColor.whiteColor setFill];
+            NSBezierPath *play = [NSBezierPath bezierPath];
+            [play moveToPoint:NSMakePoint(52, 41)];
+            [play lineToPoint:NSMakePoint(90, 64)];
+            [play lineToPoint:NSMakePoint(52, 87)];
+            [play closePath];
+            [play fill];
+            return YES;
+        }];
     [window orderFront:nil];
 }
 
@@ -492,6 +519,7 @@ bool wp_reply(const uint8_t *text, size_t len) {
 void wp_close(void) {
     [comparison orderOut:nil];
     [comparison release];
+    NSApp.delegate = nil;
     window.delegate = nil;
     for (int i=0; i<wp_count(); i++) {
         if (!roles[i].browser) continue;
