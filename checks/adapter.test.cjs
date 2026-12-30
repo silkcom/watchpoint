@@ -8,8 +8,8 @@ const { fixture } = require('./fixture.cjs')
 test('fresh stop replies alone advance the matching role pair', async (t) => {
   const options = await fixture(t)
   await review(options, async ({ author, reader }, stop) => {
-    assert.equal(author.url(), 'about:blank#author')
-    assert.equal(reader.url(), 'about:blank#reader')
+    assert.equal(author.url(), 'about:blank#role0')
+    assert.equal(reader.url(), 'about:blank#role1')
     for (const id of ['first', 'last'])
       await stop({ id, title: 'Check', checks: [], next: 'Proceed' })
   })
@@ -57,7 +57,7 @@ test('a malformed Next cannot release the scenario', async (t) => {
 test('third role capture survives navigation, reordering and another page closing', async (t) => {
   const options = await fixture(t)
   options.roles.push('editor')
-  const panes = ['role2', 'reader', 'author'].map((slot) => ({
+  const panes = ['role2', 'role1', 'role0'].map((slot) => ({
     url: () => 'about:blank#' + slot,
     context: () => ({
       newCDPSession: async () => ({
@@ -180,4 +180,37 @@ test('uninstrumented errors escape without creating a stop', async (t) => {
   )
   assert.match(report, /No inspection checkpoints/)
   assert.doesNotMatch(report, /##/)
+})
+
+test('six named panes attach by slot regardless of discovery order', async (t) => {
+  const options = await fixture(t)
+  options.roles = [
+    { id: 'accountOwner', name: 'Owner, East' },
+    { id: 'guest', name: 'Guest 🐈' },
+    'Review',
+    'Billing',
+    'QA',
+    'Support',
+  ]
+  const panes = options.roles.map((_, i) => ({
+    url: () => 'about:blank#role' + i,
+  }))
+  options.chromium.connectOverCDP = async () => ({
+    contexts: () => [{ pages: () => [...panes].reverse() }],
+    close: async () => {},
+  })
+  await review(options, async (pages, stop) => {
+    assert.equal(pages.accountOwner, panes[0])
+    assert.equal(pages.Support, panes[5])
+    await stop({ id: 'many', title: 'Review', next: 'End' })
+  })
+})
+
+test('no role list opens a single neutral browser', async (t) => {
+  const options = await fixture(t)
+  delete options.roles
+  await review(options, async (pages, stop) => {
+    assert.deepEqual(Object.keys(pages), ['Browser'])
+    await stop({ id: 'solo', title: 'Review', next: 'End' })
+  })
 })

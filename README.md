@@ -1,6 +1,6 @@
 # Watchpoint
 
-Local macOS feasibility prototype. A Blood program hosts two embedded Chromium panes through a native Cocoa and CEF bridge. An external Playwright process drives the same live pages as the reviewer.
+Local macOS feasibility prototype. A Blood program hosts named embedded Chromium panes through a native Cocoa and CEF bridge. An external Playwright process drives the same live pages as the reviewer.
 
 ## Build the experiment
 
@@ -13,9 +13,9 @@ Use **trusted, disposable, local test data only**. This development build uses a
 
 ## First milestone
 
-The CommonJS review helper accepts a Playwright chromium driver, an unused private output path and an unused profile path. Its callback receives the author and reader pages and a stop function. The host must await each stop with a stable unique id, title, checks and next action. A stop sends one JSON line to Blood and waits for the reviewer. Next captures only the checked panes before returning and appends a Markdown entry. A normal run needs no automation flags. WP_VERIFY=1 is reserved for the smoke test that exercises the controls automatically, including resizing, a note and a reader screenshot. WP_ZOOM=0.48 fits the desktop fixture used for validation.
+The CommonJS review helper accepts a Playwright chromium driver, an unused private output path and an unused profile path. Its callback receives a dictionary of live pages keyed by role ID and a stop function. The host must await each stop with a stable unique id, title, checks and next action. A stop sends one JSON line to Blood and waits for the reviewer. Next captures only the checked panes before returning and appends a Markdown entry. A normal run needs no automation flags. WP_VERIFY=1 is reserved for the smoke test that exercises the controls automatically, including resizing, a note and a selected pane screenshot. WP_ZOOM=0.48 fits the desktop fixture used for validation.
 
-To check a freshly launched probe independently, run checks/embedded.cjs from a Playwright project with WP_PORT set to its debugging port. The check requires two blank labeled panes and tests input, per-pane cookies and local storage on the same origin, reload and resumption. It navigates both panes. Do not use it against a live review.
+To check a freshly launched probe independently, run checks/embedded.cjs from a Playwright project with WP_PORT set to its debugging port. The check requires fresh blank panes and tests input, per-pane cookies and local storage on the same origin, reload and resumption. It navigates both panes. Do not use it against a live review.
 
 This prototype has no release artifacts or supported external API yet.
 
@@ -31,7 +31,7 @@ Add `packages/playwright` as a local file dependency and import `review` from `@
 
 ### Local protocol v1
 
-One desktop child hosts one scenario attempt. Pass its first two page IDs (distinct ASCII names up to ten characters starting with a letter, then letters, digits, underscore or hyphen) in WP_LEFT and WP_RIGHT. They identify the same page objects across navigation. The initial blank URL fragments author and reader identify the left and right slots. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
+One desktop child hosts one scenario attempt. Role IDs start with a letter and use up to 64 ASCII letters, digits, underscores or hyphens. Display names are distinct single-line labels. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
 
 Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
 
@@ -55,9 +55,13 @@ Supported comparisons display only numeric, boolean and null inputs. Strings, ob
 
 ### Additional sessions
 
-Supply one or more distinct IDs in `roles`. The first role stays on the left. Additional roles share the right pane as named tabs. Screenshot checkboxes follow page identity across switches and navigation. Closed pages remain labeled and unavailable for capture. Popups are blocked with a title-bar notice. Use a declared role for each independent session.
+Supply one or more distinct IDs in `roles`. With no roles supplied, a single `Browser` opens. Each entry may be a plain ID or an object with a separate display name.
 
-The adapter sends the ordered IDs in `WP_ROLES`, separated by commas. Initial fragments after author and reader are role2, role3 and so on. Next returns zero-based screenshot indices in `selected`. Run the three-role check from a Playwright project with `WP_VERIFY=1 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/checks/roles.cjs"`.
+    roles: ['Author', { id: 'reviewer', name: 'Alex (Reviewer)' }, 'Publisher']
+
+The gallery tiles all live sessions. Use **Focus** on any tile to enlarge it alongside a scrollable strip of the others. Choose another tile to switch focus, or **Gallery** to restore the grid. Screenshot checkboxes follow page identity across switches and navigation. Closed pages remain labeled and unavailable for capture. Popups are blocked with a title-bar notice. Use a declared role for each independent session.
+
+The adapter sends the ordered display names in `WP_ROLES`, separated by newlines. Initial URL fragments are `role0`, `role1` and so on. Next returns zero-based screenshot indices in `selected`. Run the six-role check from a Playwright project with `WP_VERIFY=1 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/checks/roles.cjs"`.
 
 ### Execution modes
 

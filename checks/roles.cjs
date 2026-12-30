@@ -10,7 +10,7 @@ const { review } = require('../packages/playwright')
 
 async function verify() {
   assert.equal(process.env.WP_VERIFY, '1')
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'watchpoint-tabs-'))
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'watchpoint-gallery-'))
   const output = path.join(dir, 'out')
   try {
     await review(
@@ -18,11 +18,20 @@ async function verify() {
         chromium,
         output,
         profile: path.join(dir, 'profile'),
-        roles: ['author', 'reader', 'editor'],
+        roles: [
+          'author',
+          'reader',
+          { id: 'editor', name: 'Editor, North' },
+          'reviewer',
+          'publisher',
+          'guest',
+        ],
       },
-      async ({ author, reader, editor }, stop) => {
-        for (const page of [author, reader, editor])
-          page.setDefaultTimeout(5000)
+      async (pages, stop) => {
+        const { author, reader, editor } = pages
+        for (const page of Object.values(pages)) page.setDefaultTimeout(5000)
+        for (const id of ['reviewer', 'publisher', 'guest'])
+          await pages[id].setContent('<h1>' + id + '</h1><input>')
         await reader.setContent('<h1>Reader</h1>')
         await editor.goto('data:text/html,<h1>Editor</h1><input>')
         await author.setContent(
@@ -31,7 +40,7 @@ async function verify() {
         await author.locator('button').click()
         await stop({
           id: 'inspect',
-          title: 'Switch to editor',
+          title: 'Focus the editor and return to the gallery',
           checks: [],
           next: 'Type',
         })
@@ -45,6 +54,7 @@ async function verify() {
         await editor.locator('input').click()
         await editor.keyboard.type('resumed')
         assert.equal(await editor.locator('input').inputValue(), 'resumed')
+        await pages.guest.locator('input').fill('still live')
         await reader.close()
         await stop({
           id: 'closed',
@@ -52,6 +62,10 @@ async function verify() {
           checks: [],
           next: 'End',
         })
+        assert.equal(
+          await pages.guest.locator('input').inputValue(),
+          'still live',
+        )
         assert.equal(await editor.locator('input').inputValue(), 'resumed')
       },
     )

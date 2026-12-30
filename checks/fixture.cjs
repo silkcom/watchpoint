@@ -16,7 +16,7 @@ async function fixture(t) {
         .join('\n'),
     { mode: 0o700 },
   )
-  const panes = ['author', 'reader'].map((role) => ({
+  const panes = ['role0', 'role1'].map((role) => ({
     url: () => 'about:blank#' + role,
   }))
   const chromium = {

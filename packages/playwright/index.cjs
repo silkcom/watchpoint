@@ -41,21 +41,33 @@ async function review(
     scenario = 'default',
     variant = 'default',
     attempt = 1,
-    roles = ['author', 'reader'],
+    roles = ['Browser'],
   },
   run,
 ) {
   if (!desktop || !path.isAbsolute(desktop))
     throw Error('Launch through Watchpoint')
+  if (!Array.isArray(roles) || !roles.length)
+    throw Error('Expected at least one role')
+  const ids = roles.map((role) => (typeof role === 'string' ? role : role?.id))
+  const names = roles.map((role) =>
+    typeof role === 'string' ? role : role?.name,
+  )
   if (
-    !Array.isArray(roles) ||
-    !roles.length ||
-    new Set(roles).size !== roles.length ||
-    roles.some(
-      (role) => typeof role !== 'string' || !/^[a-zA-Z][\w-]{0,9}$/.test(role),
+    new Set(ids).size !== ids.length ||
+    ids.some(
+      (id) => typeof id !== 'string' || !/^[a-zA-Z][\w-]{0,63}$/.test(id),
     )
   )
     throw Error('Expected distinct role IDs')
+  if (
+    new Set(names).size !== names.length ||
+    names.some(
+      (name) =>
+        typeof name !== 'string' || !name.trim() || /[\x00-\x1f]/.test(name),
+    )
+  )
+    throw Error('Expected distinct single-line role names')
   if (
     ![scenario, variant].every((id) => typeof id === 'string' && id.length) ||
     !Number.isSafeInteger(attempt) ||
@@ -69,7 +81,7 @@ async function review(
     scenario,
     variant,
     attempt,
-    pages: [...roles],
+    pages: ids,
   }
   await fs.mkdir(output, { mode: 0o700 })
   await fs.mkdir(profile, { mode: 0o700 })
@@ -80,9 +92,7 @@ async function review(
       HOME: process.env.HOME,
       TMPDIR: process.env.TMPDIR,
       WP_PROFILE: path.resolve(profile),
-      WP_ROLES: identity.pages.join(','),
-      WP_LEFT: identity.pages[0],
-      WP_RIGHT: identity.pages[1],
+      WP_ROLES: names.join('\n'),
       WP_PORT: String(port),
       WP_PANEL: '1',
       ...(process.env.WP_VERIFY === '1' ? { WP_VERIFY: '1' } : {}),
@@ -113,7 +123,7 @@ async function review(
     const panes = browser.contexts().flatMap((c) => c.pages())
     const pages = {}
     for (const [index, role] of identity.pages.entries()) {
-      const slot = ['author', 'reader'][index] ?? 'role' + index
+      const slot = 'role' + index
       pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
@@ -175,7 +185,7 @@ async function review(
         !text.trim()
       )
         throw Error('Expected role and description')
-      return role + ' — ' + text
+      return names[ids.indexOf(role)] + ' — ' + text
     }
     async function stop(
       { id, title, checks = [], next, lookFor, required },
