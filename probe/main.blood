@@ -1,0 +1,15 @@
+namespace probe
+
+extern service Desktop {
+    fn open() -> bool = "wp_open"
+    fn embed(side: i32) -> bool = "wp_embed"
+    fn run() -> u8 = "wp_run"
+}
+
+pub fn main() -> u8 {
+    provide { Desktop } {
+        if !Desktop.open() { return 1 }
+        if !Desktop.embed(0) || !Desktop.embed(1) { return 2 }
+        Desktop.run()
+    }
+}
