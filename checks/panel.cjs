@@ -43,12 +43,18 @@ input.on('line', (line) => {
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
+  if (event.id === 'routine') {
+    assert.equal(event.type, 'running')
+    console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
+    return
+  }
   assert.equal(event.type, 'checkpoint')
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }
+  if (event.id === 'fast') command.type = 'continue'
   if (event.id === 'third') command.selected = [2]
   if (event.id !== 'malformed')
-    Object.assign(command, { left: false, right: false })
+    command.selected ??= []
   console.log(
     JSON.stringify({ ...command, sequence: sequence - 1, note: 'stale' }),
   )

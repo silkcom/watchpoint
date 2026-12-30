@@ -122,6 +122,7 @@ async function review(
     const seen = new Set()
     const pending = []
     let sequence = 0
+    let continuous = process.env.WP_CONTINUOUS === '1'
     async function send(type, { id, title, checks, next }) {
       sequence++
       const line =
@@ -148,23 +149,23 @@ async function review(
         )
           continue
         if (
-          type === 'progress' &&
+          (type === 'progress' || type === 'running') &&
           result?.type === 'ack' &&
           result.version === 1 &&
           result.run === identity.run &&
           result.sequence === sequence
         )
-          return
+          return type === 'running' ? { selected: [], note: '' } : undefined
         if (
-          type !== 'checkpoint' ||
+          type === 'progress' ||
           result?.version !== 1 ||
-          result.type !== 'next' ||
+          !['next', 'continue'].includes(result.type) ||
           typeof result.note !== 'string' ||
-          typeof result.left !== 'boolean' ||
-          typeof result.right !== 'boolean'
+          !Array.isArray(result.selected)
         )
           throw Error('Unsupported desktop command')
       } while (result.run !== identity.run || result.sequence !== sequence)
+      continuous = result.type === 'continue'
       return result
     }
     function describe(role, text) {
@@ -177,7 +178,7 @@ async function review(
       return role + ' — ' + text
     }
     async function stop(
-      { id, title, checks = [], next, lookFor },
+      { id, title, checks = [], next, lookFor, required },
       final = false,
     ) {
       if (
@@ -199,12 +200,15 @@ async function review(
       if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
-      const result = await send('checkpoint', { id, title, checks, next })
-      const selected =
-        result.selected ??
-        [0, 1].filter((i) => (i ? result.right : result.left))
+      const type =
+        continuous &&
+        !required &&
+        !checks.some((check) => check.startsWith('FAIL '))
+          ? 'running'
+          : 'checkpoint'
+      const result = await send(type, { id, title, checks, next })
+      const { selected } = result
       if (
-        !Array.isArray(selected) ||
         selected.some(
           (i) => !Number.isInteger(i) || i < 0 || i >= identity.pages.length,
         )
