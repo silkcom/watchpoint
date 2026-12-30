@@ -47,13 +47,13 @@ async function review(
     throw Error('Launch through Watchpoint')
   if (
     !Array.isArray(roles) ||
-    roles.length !== 2 ||
-    new Set(roles).size !== 2 ||
+    !roles.length ||
+    new Set(roles).size !== roles.length ||
     roles.some(
       (role) => typeof role !== 'string' || !/^[a-zA-Z][\w-]{0,9}$/.test(role),
     )
   )
-    throw Error('Expected two distinct role IDs')
+    throw Error('Expected distinct role IDs')
   if (
     ![scenario, variant].every((id) => typeof id === 'string' && id.length) ||
     !Number.isSafeInteger(attempt) ||
@@ -78,6 +78,7 @@ async function review(
       HOME: process.env.HOME,
       TMPDIR: process.env.TMPDIR,
       WP_PROFILE: path.resolve(profile),
+      WP_ROLES: identity.pages.join(','),
       WP_LEFT: identity.pages[0],
       WP_RIGHT: identity.pages[1],
       WP_PORT: String(port),
@@ -99,14 +100,18 @@ async function review(
       const targets = await fetch(endpoint + '/json/list')
         .then((r) => r.json())
         .catch(() => [])
-      if (targets.filter((t) => t.type === 'page').length === 2) break
+      if (
+        targets.filter((t) => t.type === 'page').length ===
+        identity.pages.length
+      )
+        break
       await delay(100)
     }
     browser = await chromium.connectOverCDP(endpoint, { timeout: 10000 })
     const panes = browser.contexts().flatMap((c) => c.pages())
     const pages = {}
     for (const [index, role] of identity.pages.entries()) {
-      const slot = ['author', 'reader'][index]
+      const slot = ['author', 'reader'][index] ?? 'role' + index
       pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
@@ -137,6 +142,16 @@ async function review(
         )
           throw Error('Unsupported desktop command')
       } while (result.run !== identity.run || result.sequence !== sequence)
+      const selected =
+        result.selected ??
+        [0, 1].filter((i) => (i ? result.right : result.left))
+      if (
+        !Array.isArray(selected) ||
+        selected.some(
+          (i) => !Number.isInteger(i) || i < 0 || i >= identity.pages.length,
+        )
+      )
+        throw Error('Unsupported capture selection')
       let text =
         '\n## ' +
         id +
@@ -148,7 +163,9 @@ async function review(
       if (result.note)
         text += '\n    ' + result.note.replaceAll('\n', '\n    ') + '\n'
       for (const [index, role] of identity.pages.entries()) {
-        if (!(index === 0 ? result.left : result.right)) continue
+        if (!selected.includes(index)) continue
+        if (pages[role].isClosed?.())
+          throw Error('Closed capture target: ' + role)
         const name = id + '-' + role + '.png'
         await fs.writeFile(
           path.join(output, name),

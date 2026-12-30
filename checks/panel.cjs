@@ -4,7 +4,14 @@ const assert = require('node:assert/strict')
 const http = require('node:http')
 const { createInterface } = require('node:readline')
 const server = http.createServer((_, res) =>
-  res.end('[{"type":"page"},{"type":"page"}]'),
+  res.end(
+    JSON.stringify(
+      process.env.WP_ROLES?.split(',').map(() => ({ type: 'page' })) ?? [
+        { type: 'page' },
+        { type: 'page' },
+      ],
+    ),
+  ),
 )
 server.listen(Number(process.env.WP_PORT), '127.0.0.1')
 let sequence = 0,
@@ -23,10 +30,17 @@ input.on('line', (line) => {
     [event.scenario, event.variant, event.attempt],
     ['publish', 'draft', 2],
   )
-  assert.deepEqual(event.pages, ['author', 'reader'])
-  assert.deepEqual([process.env.WP_LEFT, process.env.WP_RIGHT], event.pages)
+  if (event.id === 'third') {
+    assert.deepEqual(event.pages, ['author', 'reader', 'editor'])
+    assert.equal(process.env.WP_ROLES, 'author,reader,editor')
+  } else assert.deepEqual(event.pages, ['author', 'reader'])
+  assert.deepEqual(
+    [process.env.WP_LEFT, process.env.WP_RIGHT],
+    event.pages.slice(0, 2),
+  )
   if (event.id === 'disconnect') process.exit(0)
   const command = { version: 1, type: 'next', run, sequence, note: event.id }
+  if (event.id === 'third') command.selected = [2]
   if (event.id !== 'malformed')
     Object.assign(command, { left: false, right: false })
   console.log(

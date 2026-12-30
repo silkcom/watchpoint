@@ -1,0 +1,69 @@
+// Run through the CLI with WP_VERIFY=1 from a trusted Playwright project.
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { chromium } = require(
+  require.resolve('playwright', { paths: [process.cwd()] }),
+)
+const { review } = require('../packages/playwright')
+
+async function verify() {
+  assert.equal(process.env.WP_VERIFY, '1')
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'watchpoint-tabs-'))
+  const output = path.join(dir, 'out')
+  try {
+    await review(
+      {
+        chromium,
+        output,
+        profile: path.join(dir, 'profile'),
+        roles: ['author', 'reader', 'editor'],
+      },
+      async ({ author, reader, editor }, stop) => {
+        for (const page of [author, reader, editor])
+          page.setDefaultTimeout(5000)
+        await reader.setContent('<h1>Reader</h1>')
+        await editor.goto('data:text/html,<h1>Editor</h1><input>')
+        await author.setContent(
+          '<button onclick="window.open(\'about:blank\')">Open</button>',
+        )
+        await author.locator('button').click()
+        await stop({
+          id: 'inspect',
+          title: 'Switch to editor',
+          checks: [],
+          next: 'Type',
+        })
+        assert.deepEqual(
+          (await fs.readdir(output)).filter((f) => f.endsWith('.png')),
+          ['inspect-editor.png'],
+        )
+        assert.ok(
+          (await fs.stat(path.join(output, 'inspect-editor.png'))).size > 100,
+        )
+        await editor.locator('input').click()
+        await editor.keyboard.type('resumed')
+        assert.equal(await editor.locator('input').inputValue(), 'resumed')
+        await reader.close()
+        await stop({
+          id: 'closed',
+          title: 'Reader closed',
+          checks: [],
+          next: 'End',
+        })
+        assert.equal(await editor.locator('input').inputValue(), 'resumed')
+      },
+    )
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+}
+verify().catch((error) => {
+  console.error(
+    'Role check failed',
+    error.name,
+    error.message.split('\n')[0].replace(/(ws|http)s?:\/\/\S+/g, '[endpoint]'),
+  )
+  process.exitCode = 1
+})

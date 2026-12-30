@@ -2,6 +2,8 @@ namespace probe
 
 extern service Desktop {
     fn open() -> bool = "wp_open"
+    fn count() -> i32 = "wp_count"
+    fn selected(slot: i32) -> bool = "wp_selected"
     fn embed(side: i32) -> bool = "wp_embed"
     fn poll(mut buf: [u8], mut len: u64) -> u8 = "wp_poll"
     fn show(text: [u8]) = "wp_show"
@@ -12,8 +14,12 @@ extern service Desktop {
 pub fn main() -> u8 {
     provide { Desktop } {
         if !Desktop.open() { return 1 }
-        if !Desktop.embed(0) || !Desktop.embed(1) { return 2 }
         defer Desktop.close()
+        let i: i32 = 0
+        while i < Desktop.count() {
+            if !Desktop.embed(i) { return 2 }
+            i += 1
+        }
         try { review()? } catch { std.Malformed { .. } => 3, std.json.Bad { .. } => 3 }
     }
 }
@@ -31,7 +37,7 @@ fn describe(stop: Stop) -> str {
 }
 
 @derive(std.Json)
-struct Decision { version: i32, type: str, run: str, sequence: i32, note: str, left: bool, right: bool }
+struct Decision { version: i32, type: str, run: str, sequence: i32, note: str, left: bool, right: bool, selected: Vec<i32> }
 
 fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
     let buf = Vec.filled<u8>(65536, 0)
@@ -53,7 +59,13 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
         } else {
             if event > 5 { return 3 }
             let note = std.text.from_utf8_slice(buf[0..len])?
-            let answer = Decision { version: 1, type: "next", run: run.clone(), sequence: sequence, note: move note, left: event == 3 || event == 5, right: event >= 4 }
+            let selected: Vec<i32> = []
+            let i: i32 = 0
+            while i < Desktop.count() {
+                if Desktop.selected(i) { selected.push(i) }
+                i += 1
+            }
+            let answer = Decision { version: 1, type: "next", run: run.clone(), sequence: sequence, note: move note, left: event == 3 || event == 5, right: event >= 4, selected: move selected }
             if !Desktop.reply(std.bytes.of_str(std.json.encode(answer))) { return 4 }
         }
     }

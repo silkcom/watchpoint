@@ -89,3 +89,34 @@ test('a malformed Next cannot release the scenario', async (t) => {
     /Unsupported desktop command/,
   )
 })
+
+test('third role capture survives navigation, reordering and another page closing', async (t) => {
+  const options = await fixture(t)
+  options.roles.push('editor')
+  const panes = ['role2', 'reader', 'author'].map((slot) => ({
+    url: () => 'about:blank#' + slot,
+    context: () => ({
+      newCDPSession: async () => ({
+        send: async () => ({ data: Buffer.from(slot).toString('base64') }),
+        detach: async () => {},
+      }),
+    }),
+  }))
+  options.chromium.connectOverCDP = async () => ({
+    contexts: () => [{ pages: () => panes }],
+    close: async () => {},
+  })
+  await review(options, async ({ editor, reader }, stop) => {
+    editor.url = reader.url = () => 'about:blank'
+    reader.isClosed = () => true
+    await stop({ id: 'third', title: 'Review', checks: [], next: 'End' })
+  })
+  assert.equal(
+    await fs.readFile(path.join(options.output, 'third-editor.png'), 'utf8'),
+    'role2',
+  )
+  assert.deepEqual(
+    (await fs.readdir(options.output)).filter((f) => f.endsWith('.png')),
+    ['third-editor.png'],
+  )
+})

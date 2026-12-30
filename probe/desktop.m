@@ -19,15 +19,51 @@
 @end
 
 static NSWindow *window;
-static cef_browser_t *pages[2];
+typedef struct {
+    cef_browser_t *browser;
+    NSView *pane;
+    int identifier;
+    bool selected;
+} Role;
+static Role *roles;
+static NSArray<NSString *> *names;
+static NSTabView *tabs;
+static int right = 1;
+int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
 static NSTextField *summary, *notes;
 static NSButton *author, *reader, *advance;
 static bool submitted, ending;
 
-@interface CloseDelegate : NSObject <NSWindowDelegate>
+bool wp_selected(int slot) { return roles[slot].selected; }
+static NSString *label(int i) {
+    NSString *name = names[i];
+    if ([name isEqual:@"author"]) name = @"Author";
+    if ([name isEqual:@"reader"]) name = @"Reader";
+    return roles[i].browser ? name : [name stringByAppendingString:@" (closed)"];
+}
+static void refresh(void) {
+    author.title = label(0);
+    author.enabled = roles[0].browser != NULL;
+    author.state = roles[0].selected;
+    if (wp_count() > 1) {
+        reader.title = label(right);
+        reader.enabled = roles[right].browser != NULL;
+        reader.state = roles[right].selected;
+    }
+}
+@interface CloseDelegate : NSObject <NSWindowDelegate, NSTabViewDelegate>
 @end
 @implementation CloseDelegate
+- (void)capture:(NSButton *)sender {
+    roles[sender == author ? 0 : right].selected = sender.state == NSControlStateValueOn;
+}
+- (void)tabView:(NSTabView *)view didSelectTabViewItem:(NSTabViewItem *)item {
+    roles[right].pane.hidden = YES;
+    right = [item.identifier intValue];
+    roles[right].pane.hidden = NO;
+    refresh();
+}
 - (void)advance:(id)sender {
     if (!advance.enabled) return;
     submitted = true;
@@ -45,12 +81,45 @@ static int release_client(cef_base_ref_counted_t *self) { references--; return 0
 static int one(cef_base_ref_counted_t *self) { return references == 1; }
 static int some(cef_base_ref_counted_t *self) { return references > 0; }
 #define BASE(type) {sizeof(type), retain_client, release_client, one, some}
+static int popup(cef_life_span_handler_t *self, cef_browser_t *browser, cef_frame_t *frame,
+                 int popup_id, const cef_string_t *url, const cef_string_t *name,
+                 cef_window_open_disposition_t disposition, int gesture,
+                 const cef_popup_features_t *features, cef_window_info_t *info,
+                 cef_client_t **client, cef_browser_settings_t *settings,
+                 cef_dictionary_value_t **extra, int *no_access) {
+    window.title = @"Watchpoint — Popup blocked (unsupported)";
+    frame->base.release(&frame->base);
+    browser->base.release(&browser->base);
+    return 1;
+}
+// A page close must tear down only its CEF view, never the shared window.
+static int close_page(cef_life_span_handler_t *self, cef_browser_t *browser) {
+    cef_browser_host_t *host = browser->get_host(browser);
+    NSView *view = host->get_window_handle(host);
+    dispatch_async(dispatch_get_main_queue(), ^{ [view removeFromSuperview]; });
+    host->base.release(&host->base);
+    browser->base.release(&browser->base);
+    return 1;
+}
 static void closed(cef_life_span_handler_t *self, cef_browser_t *browser) {
+    for (int i = 0; i < wp_count(); i++) {
+        Role *role = &roles[i];
+        if (role->identifier != browser->get_identifier(browser)) continue;
+        role->browser->base.release(&role->browser->base);
+        role->browser = NULL;
+        role->selected = false;
+        if (tabs && i) [tabs tabViewItemAtIndex:i-1].label = label(i);
+        NSTextField *message = [NSTextField labelWithString:label(i)];
+        message.frame = NSMakeRect(16, 16, 300, 24);
+        [role->pane addSubview:message];
+        refresh();
+        break;
+    }
     browser->base.release(&browser->base);
     live--;
 }
 static cef_life_span_handler_t *lifespan(cef_client_t *self) {
-    static cef_life_span_handler_t handler = {.base = BASE(cef_life_span_handler_t), .on_before_close = closed};
+    static cef_life_span_handler_t handler = {.base = BASE(cef_life_span_handler_t), .on_before_popup = popup, .do_close = close_page, .on_before_close = closed};
     handler.base.add_ref(&handler.base);
     return &handler;
 }
@@ -101,27 +170,48 @@ bool wp_open(void) { @autoreleasepool {
     const char *scale = getenv("WP_ZOOM");
     zoom = scale ? atof(scale) : panelHeight ? 0.48 : 1;
     if (!(zoom >= 0.25 && zoom <= 2)) return false;
+    NSDictionary *env = [NSProcessInfo processInfo].environment;
+    names = [([env[@"WP_ROLES"] componentsSeparatedByString:@","] ?:
+        @[env[@"WP_LEFT"] ?: @"author", env[@"WP_RIGHT"] ?: @"reader"]) retain];
+    roles = calloc(names.count, sizeof(Role));
+    if (!roles) return false;
+    if (names.count > 2) {
+        tabs = [[NSTabView alloc] initWithFrame:NSMakeRect(550, panelHeight, 550, 680-panelHeight)];
+        tabs.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable | NSViewMinXMargin;
+        [window.contentView addSubview:tabs];
+    }
     [window center];
     return true;
 } }
 bool wp_embed(int side) { @autoreleasepool {
-    NSView *pane = [[NSView alloc] initWithFrame:NSMakeRect(side * 550, panelHeight, 550, 680-panelHeight)];
-    pane.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable | (side ? NSViewMinXMargin : NSViewMaxXMargin);
+    int width = wp_count() == 1 ? 1100 : 550;
+    NSView *pane = [[NSView alloc] initWithFrame:NSMakeRect(side ? 550 : 0, panelHeight, width, 680-panelHeight)];
+    roles[side].pane = pane;
+    pane.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    if (tabs && side) {
+        NSTabViewItem *item = [[[NSTabViewItem alloc] initWithIdentifier:@(side)] autorelease];
+        item.label = names[side];
+        // Keep CEF attached to its window even when the tab is inactive.
+        pane.frame = [tabs convertRect:tabs.contentRect toView:window.contentView];
+        pane.hidden = side != right;
+        [tabs addTabViewItem:item];
+    }
+    if (wp_count() > 1) pane.autoresizingMask |= side ? NSViewMinXMargin : NSViewMaxXMargin;
     [window.contentView addSubview:pane];
-    cef_window_info_t info = {.size = sizeof(info), .parent_view = pane, .bounds = {0,0,550,680-panelHeight}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
+    cef_window_info_t info = {.size = sizeof(info), .parent_view = pane, .bounds = {0,0,pane.bounds.size.width,pane.bounds.size.height}, .runtime_style = CEF_RUNTIME_STYLE_ALLOY};
     cef_request_context_settings_t config = {.size = sizeof(config)};
     cef_request_context_t *context = cef_request_context_create_context(&config, NULL);
     if (!context) return false;
     cef_browser_settings_t settings = {.size = sizeof(settings)};
     cef_string_t url = {};
-    const char *start = side ? "about:blank#reader" : "about:blank#author";
+    const char *start = side > 1 ? [NSString stringWithFormat:@"about:blank#role%d", side].UTF8String : side ? "about:blank#reader" : "about:blank#author";
     cef_string_utf8_to_utf16(start, strlen(start), &url);
     // CEF consumes a reference to both the context and the client.
     client.base.add_ref(&client.base);
-    pages[side] = cef_browser_host_create_browser_sync(&info, &client, &url, &settings, NULL, context);
+    roles[side].browser = cef_browser_host_create_browser_sync(&info, &client, &url, &settings, NULL, context);
     cef_string_clear(&url);
-    if (!pages[side]) return false;
-    [pane release];
+    if (!roles[side].browser) return false;
+    roles[side].identifier = roles[side].browser->get_identifier(roles[side].browser);
     live++;
     return true;
 } }
@@ -140,10 +230,11 @@ static void start(void) {
         summary.selectable = YES;
         notes = [NSTextField textFieldWithString:@""];
         notes.placeholderString = @"Optional note";
-        NSString *left = [NSProcessInfo processInfo].environment[@"WP_LEFT"] ?: @"author";
-        NSString *right = [NSProcessInfo processInfo].environment[@"WP_RIGHT"] ?: @"reader";
-        author = [NSButton checkboxWithTitle:([left isEqual:@"author"] ? @"Author" : left) target:nil action:NULL];
-        reader = [NSButton checkboxWithTitle:([right isEqual:@"reader"] ? @"Reader" : right) target:nil action:NULL];
+        author = [NSButton checkboxWithTitle:@"" target:delegate action:@selector(capture:)];
+        reader = [NSButton checkboxWithTitle:@"" target:delegate action:@selector(capture:)];
+        reader.hidden = wp_count() == 1;
+        tabs.delegate = delegate;
+        refresh();
         advance = [NSButton buttonWithTitle:@"Next" target:delegate action:@selector(advance:)];
         advance.enabled = NO;
         add(summary, 18, 52, 1064, 122, NSViewWidthSizable);
@@ -158,10 +249,14 @@ static void start(void) {
     [window orderFront:nil];
 }
 
-void wp_show(const uint8_t *text, size_t len) {
+void wp_progress(const uint8_t *text, size_t len) {
     summary.stringValue = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
+}
+void wp_show(const uint8_t *text, size_t len) {
+    wp_progress(text, len);
     notes.stringValue = @"";
-    author.state = reader.state = NSControlStateValueOff;
+    for (int i = 0; i < wp_count(); i++) roles[i].selected = false;
+    refresh();
     advance.enabled = YES;
     if (!getenv("WP_VERIFY")) return;
     static int stop;
@@ -174,7 +269,8 @@ void wp_show(const uint8_t *text, size_t len) {
             [NSApp sendEvent:event];
         }
         notes.stringValue = @"Inspect draft preview";
-        [reader performClick:nil];
+        if (tabs) [tabs selectTabViewItemAtIndex:1];
+        [(wp_count() > 1 ? reader : author) performClick:nil];
     }
     [advance performSelector:@selector(performClick:) withObject:nil afterDelay:0.5];
 }
@@ -183,7 +279,7 @@ void wp_show(const uint8_t *text, size_t len) {
 uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
     if (!delegate) @autoreleasepool { start(); }
     *len = 0;
-    while (!ending && live == 2) @autoreleasepool {
+    while (!ending && (panelHeight || live)) @autoreleasepool {
         cef_do_message_loop_work();
         if (submitted) {
             submitted = false;
@@ -192,7 +288,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [data getBytes:buf length:data.length];
             *len = data.length;
             summary.stringValue = @"Running…";
-            return 2 + author.state + 2 * reader.state;
+            return 2 + roles[0].selected + 2 * (wp_count() > 1 && roles[1].selected);
         }
         if (panelHeight) {
             if (*len == cap) return 255;
@@ -216,18 +312,23 @@ bool wp_reply(const uint8_t *text, size_t len) {
 
 void wp_close(void) {
     window.delegate = nil;
-    for (int i=0; i<2; i++) {
-        cef_browser_host_t *host = pages[i]->get_host(pages[i]);
+    for (int i=0; i<wp_count(); i++) {
+        if (!roles[i].browser) continue;
+        cef_browser_host_t *host = roles[i].browser->get_host(roles[i].browser);
         if (!host) continue;
         host->close_browser(host, 1);
         host->base.release(&host->base);
     }
     for (int i = 0; live && i < 80; i++) @autoreleasepool { cef_do_message_loop_work(); usleep(8000); }
-    for (int i = 0; i < 2; i++) pages[i]->base.release(&pages[i]->base);
+    tabs.delegate = nil;
     [delegate release];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         fprintf(stderr, "CEF shutdown timed out\n");
         _exit(75);
     });
     cef_shutdown();
+    for (int i=0; i<wp_count(); i++) [roles[i].pane release];
+    [tabs release];
+    [names release];
+    free(roles);
 }

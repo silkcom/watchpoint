@@ -39,3 +39,9 @@ Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes in
     {"version":1,"type":"next","run":"r1","sequence":1,"note":"","left":false,"right":true}
 
 Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. V1 supports checkpoint and Next only. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The two booleans select screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
+
+### Additional sessions
+
+Supply one or more distinct IDs in `roles`. The first role stays on the left. Additional roles share the right pane as named tabs. Screenshot checkboxes follow page identity across switches and navigation. Closed pages remain labeled and unavailable for capture. Popups are blocked with a title-bar notice. Use a declared role for each independent session.
+
+The adapter sends the ordered IDs in `WP_ROLES`, separated by commas. Initial fragments after author and reader are role2, role3 and so on. Next returns zero-based screenshot indices in `selected`. Legacy left and right fields refer to the first two slots. Run the three-role check from a Playwright project with `WP_VERIFY=1 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/checks/roles.cjs"`.
