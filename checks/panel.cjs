@@ -108,6 +108,16 @@ input.on('line', (line) => {
     process.stdin.destroy()
     return
   }
+  if (event.id === 'old') {
+    assert.deepEqual(event.previous.screenshots, ['old-author.png'])
+    assert.equal(event.previous.note, 'badge absent')
+    assert.equal(event.previous.fix, 'restored badge')
+    command.broken = true
+  }
+  if (event.id === 'later') {
+    assert.equal(event.previous.note, 'too small')
+    assert.equal(event.previous.fix, undefined)
+  }
   if (event.id === 'fast') command.type = 'continue'
   if (event.id === 'third') command.selected = [2]
   if (event.id === 'both') command.selected = [0, 1]

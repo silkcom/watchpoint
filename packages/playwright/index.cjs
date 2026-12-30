@@ -1,3 +1,4 @@
+const { priorFindings } = require('./previous.cjs')
 const { report } = require('./report.cjs')
 const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
@@ -44,6 +45,7 @@ function checkpointKey({ id, occurrence }) {
 async function review(
   {
     target = process.env.WP_TARGET && JSON.parse(process.env.WP_TARGET),
+    previous,
     humanRequired = false,
     testInfo,
     onDecision,
@@ -98,6 +100,14 @@ async function review(
     attempt < 1
   )
     throw Error('Invalid scenario identity')
+  if (
+    previous &&
+    (target || scenario !== previous.scenario || variant !== previous.variant)
+  )
+    throw Error('Unreachable or conflicting previous findings')
+  const prior = previous
+    ? await priorFindings(previous, checkpointKey, output)
+    : new Map()
   const identity = {
     version: 1,
     type: 'checkpoint',
@@ -118,6 +128,7 @@ async function review(
       WP_PROFILE: path.resolve(profile),
       WP_ROLES: names.join('\n'),
       WP_PORT: String(port),
+      WP_PRIOR: previous?.directory,
       WP_PANEL: '1',
       ...(process.env.WP_VERIFY === '1' ? { WP_VERIFY: '1' } : {}),
       ...(process.env.WP_ZOOM ? { WP_ZOOM: process.env.WP_ZOOM } : {}),
@@ -157,7 +168,10 @@ async function review(
     const pending = []
     let sequence = 0
     let continuous = process.env.WP_CONTINUOUS === '1'
-    async function send(type, { id, occurrence, title, checks, next }) {
+    async function send(
+      type,
+      { id, occurrence, title, checks, next, previous },
+    ) {
       const choices = {
         failure: ['skip', 'end'],
         recovery: ['next', 'skip', 'end'],
@@ -167,6 +181,7 @@ async function review(
       const line =
         JSON.stringify({
           ...identity,
+          previous,
           type,
           sequence,
           occurrence,
@@ -200,6 +215,9 @@ async function review(
           type === 'progress' ||
           result?.version !== 1 ||
           (result.type !== 'draft' && !choices.includes(result.type)) ||
+          (result.broken !== undefined &&
+            (typeof result.broken !== 'boolean' ||
+              (result.broken && !previous))) ||
           typeof result.note !== 'string' ||
           !Array.isArray(result.selected)
         )
@@ -239,7 +257,8 @@ async function review(
         throw Error('Invalid checkpoint')
       if (
         seen.has(key) ||
-        (target?.id === id && !target.occurrence && occurrence)
+        ((prior.has(id) || (target?.id === id && !target.occurrence)) &&
+          occurrence)
       ) {
         await log.append(
           '\nAmbiguous target or duplicate checkpoint ' + key + '\n',
@@ -255,7 +274,8 @@ async function review(
       )
         throw Error('Invalid checkpoint description')
       seen.add(key)
-      if (seeking && destination === key) {
+      const finding = prior.get(key)
+      if (finding || (seeking && destination === key)) {
         seeking = false
         continuous = false
       }
@@ -266,7 +286,8 @@ async function review(
         (failure !== 'final' && failure) ||
         (handoff
           ? 'handoff'
-          : (seeking || continuous) &&
+          : !finding &&
+            (seeking || prior.size || continuous) &&
             !required &&
             !checks.some((check) => check.startsWith('FAIL '))
           ? 'running'
@@ -284,12 +305,30 @@ async function review(
           next +
           '\n',
       )
+      if (finding) {
+        const quote = (text) => '    ' + text.replace(/\r\n?|\n/g, '\n    ')
+        await log.append(
+          '\nPrevious note\n\n' +
+            quote(finding.note) +
+            '\n' +
+            (finding.fix
+              ? '\nSupplied fix\n\n' + quote(finding.fix) + '\n'
+              : ''),
+        )
+      }
       const timeout = type !== 'running' && testInfo?.timeout
       const started = performance.now()
       if (timeout) testInfo.setTimeout(0)
       let result
       try {
-        result = await send(type, { id, occurrence, title, checks, next })
+        result = await send(type, {
+          id,
+          occurrence,
+          title,
+          checks,
+          next,
+          previous: finding,
+        })
       } finally {
         if (timeout)
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - started))
@@ -302,6 +341,13 @@ async function review(
       )
         throw Error('Unsupported capture selection')
       await log.decision(result)
+      if (finding) {
+        if (result.broken)
+          await log.append(
+            '\nStill broken — [' + key + '](' + finding.href + ')\n',
+          )
+        prior.delete(key)
+      }
       if (handoff)
         await log.append('\nFinished — reviewer confirmed completion.\n')
       for (const [index, role] of identity.pages.entries()) {
@@ -402,6 +448,14 @@ async function review(
           },
           'final',
         )
+      if (prior.size) {
+        const reason =
+          (returned ? 'Missing' : 'Unreachable') +
+          ' findings ' +
+          [...prior.keys()].join(', ')
+        await log.append('\n' + reason + '\n')
+        if (returned && !recovered) throw Error(reason)
+      }
       if (seeking) {
         const reason =
           (returned ? 'Missing' : 'Unreachable') + ' target ' + destination

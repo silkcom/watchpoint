@@ -101,3 +101,18 @@ Use a recovery boundary around a single action or assertion only when the next i
 A throw inside that action opens a `recovery` stop. Next resumes after the action once. Review still rejects with the original failure after the callback finishes. An uncaught scenario error opens a terminal `failure` stop without Next. Neither sends exception text to the desktop. Keep control calls outside recovery actions.
 
 Both stops allow Skip test and End run. Use the review option `onDecision(choice)` to record `skip` or `end` after selected captures. Let review reject and finish teardown. The host owns scheduling the next independent scenario on skip and stopping further scheduling on end. Keep failures in the suite result and disable automatic retries for destructive actions.
+
+### Comparing previous findings
+
+Pass a structured `previous` option to `review` for one fresh attempt. The host supplies selected findings directly. Watchpoint does not parse Markdown. Use the canonical absolute path of the original private report directory, containing `review.md` and the selected owner-only PNGs. Keep this directory in place for follow-up links. Use a new output directory.
+
+    previous: {
+      directory: await fs.realpath(previousOutput),
+      scenario: 'publish', variant: 'draft',
+      findings: [
+        { id: 'draft', note: 'Badge missing', screenshots: ['draft-reader.png'], fix: 'Restored badge' },
+        { id: 'loop', occurrence: 2, note: 'Too small' }
+      ]
+    }
+
+The floating panel shows prior evidence at matching stops in live execution order. Check **Still broken** before advancing to link a follow-up. Required work and failures still interrupt playback. Next seeks the next finding and resumes normal inspection after the last. Each optional protocol `previous` object carries the note, optional fix and screenshot basenames. The desktop resolves images within `WP_PRIOR` and returns a `broken` boolean with each decision.

@@ -3,7 +3,7 @@ Package {
     version: "0.1.0"
     entry: "probe.main"
     ffi: Ffi {
-        symbols: ["wp_open", "wp_count", "wp_selected", "wp_embed", "wp_poll", "wp_close", "wp_show", "wp_running", "wp_progress", "wp_reply"]
+        symbols: ["wp_previous", "wp_broken", "wp_open", "wp_count", "wp_selected", "wp_embed", "wp_poll", "wp_close", "wp_show", "wp_running", "wp_progress", "wp_reply"]
         macos: Link { lib_dirs: ["build"], libs: ["watchpoint"] }
     }
 }

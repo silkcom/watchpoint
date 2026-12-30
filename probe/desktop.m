@@ -334,6 +334,69 @@ bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
     wp_progress(text, len);
     return true;
 } }
+static NSPanel *comparison;
+static NSButton *broken;
+bool wp_broken(void) { return broken.state == NSControlStateValueOn; }
+
+// Read only private PNGs inside the prior report directory, even after a rename.
+static NSImage *priorImage(NSString *name) {
+    if (![name isKindOfClass:NSString.class] || ![name.lastPathComponent isEqual:name] ||
+        ![name hasSuffix:@".png"] || !getenv("WP_PRIOR")) return nil;
+    int dir = open(getenv("WP_PRIOR"), O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY);
+    if (dir < 0) return nil;
+    int fd = openat(dir, name.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    close(dir);
+    if (fd < 0) return nil;
+    NSFileHandle *file = [[[NSFileHandle alloc] initWithFileDescriptor:fd closeOnDealloc:YES] autorelease];
+    struct stat st;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
+        st.st_uid != getuid() || (st.st_mode & 077) || st.st_size > 32*1024*1024) return nil;
+    NSData *data = [file readDataToEndOfFileAndReturnError:NULL];
+    if (data.length < 8 || memcmp(data.bytes, "\x89PNG\r\n\x1a\n", 8)) return nil;
+    return [[[NSImage alloc] initWithData:data] autorelease];
+}
+
+void wp_previous(const uint8_t *line, size_t len) { @autoreleasepool {
+    broken = nil;
+    [comparison release];
+    comparison = nil;
+    if (!getenv("WP_PRIOR")) return;
+    NSDictionary *event = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:line length:len] options:0 error:NULL];
+    NSDictionary *previous = event[@"previous"];
+    if (![previous isKindOfClass:NSDictionary.class]) return;
+    comparison = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,470,440)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
+    comparison.title = @"Previous finding";
+    comparison.floatingPanel = YES;
+    comparison.minSize = NSMakeSize(260,180);
+    [comparison setFrameTopLeftPoint:NSMakePoint(NSMaxX(window.frame)-470, NSMaxY(window.frame))];
+    broken = [NSButton checkboxWithTitle:@"Still broken" target:nil action:NULL];
+    broken.frame = NSMakeRect(12,8,180,24);
+    [comparison.contentView addSubview:broken];
+    NSScrollView *scroll = [NSTextView scrollableTextView];
+    scroll.frame = NSMakeRect(0,40,470,400);
+    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [comparison.contentView addSubview:scroll];
+    NSTextView *text = scroll.documentView;
+    text.editable = NO;
+    text.textContainerInset = NSMakeSize(10,10);
+    NSMutableString *body = [NSMutableString stringWithFormat:@"Previous note\n%@\n", previous[@"note"]];
+    if (previous[@"fix"]) [body appendFormat:@"\nSupplied fix\n%@\n",previous[@"fix"]];
+    text.string = body;
+    for (NSString *name in previous[@"screenshots"]) {
+        NSImage *image = priorImage(name);
+        NSString *label = [NSString stringWithFormat:@"\n%@%@\n",name,image ? @"" : @" (unavailable)"];
+        [text.textStorage appendAttributedString:[[[NSAttributedString alloc] initWithString:label] autorelease]];
+        if (!image || image.size.width <= 0) continue;
+        NSTextAttachment *attachment = [[[NSTextAttachment alloc] init] autorelease];
+        attachment.image = image;
+        attachment.bounds = NSMakeRect(0,0,415,415*image.size.height/image.size.width);
+        [text.textStorage appendAttributedString:[NSAttributedString attributedStringWithAttachment:attachment]];
+    }
+    text.textColor = NSColor.labelColor;
+    [comparison orderFront:nil];
+} }
+
 // Resizing may autorelease CEF views. Drain before the next page close.
 void wp_show(const uint8_t *text, size_t len, bool human, bool failure, bool terminal) { @autoreleasepool {
     handoff = human;
@@ -392,6 +455,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [data getBytes:buf length:data.length];
             *len = data.length;
             if (!submitted) return 7;
+            [comparison orderOut:nil];
             submitted = false;
             notes.enabled = NO;
             summary.stringValue = @"Running…";
@@ -420,6 +484,8 @@ bool wp_reply(const uint8_t *text, size_t len) {
 }
 
 void wp_close(void) {
+    [comparison orderOut:nil];
+    [comparison release];
     window.delegate = nil;
     for (int i=0; i<wp_count(); i++) {
         if (!roles[i].browser) continue;
