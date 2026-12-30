@@ -3,13 +3,51 @@ namespace probe
 extern service Desktop {
     fn open() -> bool = "wp_open"
     fn embed(side: i32) -> bool = "wp_embed"
-    fn run() -> u8 = "wp_run"
+    fn poll(mut buf: [u8], mut len: u64) -> u8 = "wp_poll"
+    fn show(text: [u8]) = "wp_show"
+    fn close() = "wp_close"
+    fn reply(text: [u8]) -> bool = "wp_reply"
 }
 
 pub fn main() -> u8 {
     provide { Desktop } {
         if !Desktop.open() { return 1 }
         if !Desktop.embed(0) || !Desktop.embed(1) { return 2 }
-        Desktop.run()
+        defer Desktop.close()
+        try { review()? } catch { std.Malformed { .. } => 3, std.json.Bad { .. } => 3 }
+    }
+}
+
+test "show actual checks in order" {
+    assert describe(r#"{"title":"Draft ready","checks":["Draft saved","Reader sees Unpublished"],"next":"Publish"}"#)? == "Draft ready\nDraft saved\nReader sees Unpublished\nNext — Publish"
+}
+
+@derive(std.Json)
+struct Stop { title: str, checks: Vec<str>, next: str }
+
+fn describe(line: str) -> str fails { std.json.Bad } {
+    let stop = std.json.decode<Stop>(line)?
+    let checks = std.text.join(stop.checks, "\n")
+    "${stop.title}\n$checks\nNext — ${stop.next}"
+}
+
+@derive(std.Json)
+struct Decision { note: str, author: bool, reader: bool }
+
+fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
+    let buf = Vec.filled<u8>(65536, 0)
+    let len: u64 = 0
+    loop {
+        let event = Desktop.poll(mut buf, mut len)
+        if event == 0 { return 0 }
+        if event == 1 {
+            let text = describe(std.text.from_utf8_slice(buf[0..len])?)?
+            Desktop.show(std.bytes.of_str(text))
+        } else {
+            if event > 5 { return 3 }
+            let note = std.text.from_utf8_slice(buf[0..len])?
+            let answer = Decision { note: move note, author: event == 3 || event == 5, reader: event >= 4 }
+            if !Desktop.reply(std.bytes.of_str(std.json.encode(answer))) { return 4 }
+        }
     }
 }

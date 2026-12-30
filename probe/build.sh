@@ -31,5 +31,6 @@ for kind in Alerts GPU Plugin Renderer; do
     cp "$helper/MacOS/Watchpoint Helper" "$path/MacOS/$name"
 done
 clang "${flags[@]}" -framework Cocoa -dynamiclib desktop.m -install_name @executable_path/libwatchpoint.dylib -o build/libwatchpoint.dylib
-cp build/libwatchpoint.dylib "$app/MacOS/"
+cp build/libwatchpoint.dylib build/staged.dylib
+mv build/staged.dylib "$app/MacOS/libwatchpoint.dylib"
 blood build -o "$app/MacOS/Watchpoint"
