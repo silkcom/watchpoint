@@ -97,10 +97,11 @@ test('launcher passes a named occurrence to the project', () => {
       'draft',
       'loop',
       '2',
+      '--automated-only',
       '--',
       process.execPath,
       '-e',
-      'console.log(process.env.WP_TARGET)',
+      'if (process.env.WP_AUTOMATED_ONLY !== "1") process.exit(3); console.log(process.env.WP_TARGET)',
     ],
     { encoding: 'utf8' },
   )

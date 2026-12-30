@@ -2,10 +2,9 @@
 const { spawn } = require('node:child_process')
 const path = require('node:path')
 const input = process.argv.slice(2)
-const automatedOnly =
-  input[0] === '--automated-only' ||
-  (input[1] === '--automated-only' && input[0] !== '--')
-if (automatedOnly) input.splice(input.indexOf('--automated-only'), 1)
+const filter = input.indexOf('--automated-only')
+const automatedOnly = filter >= 0 && filter < input.indexOf('--')
+if (automatedOnly) input.splice(filter, 1)
 const headless = input[0] === '--headless'
 const continuous = input[0] === '--continuous'
 if (headless || continuous) input.shift()
