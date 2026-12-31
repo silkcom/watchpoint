@@ -6,49 +6,70 @@ You discuss the behavior with your AI coding agent. The agent writes the walkthr
 
 The desktop prototype currently runs on **Apple silicon Macs with macOS 15 or newer**. Your agent can run the [headless example](#try-the-publishing-example) without building the Mac app.
 
-## The everyday workflow
+## Four ways to use Watchpoint
 
-### Discuss a new behavior
+A **behavior file** describes a user workflow in plain language. Your AI agent writes it, then connects each step to Playwright actions and assertions. You make two decisions. First, does the description match what the app should do? Then, when you watch the test run, does it actually prove that behavior?
 
-> **You** — When I publish an article, readers should see the draft I just published. Let’s talk through what to test before you write it.
+### 1. Bring an existing project into Watchpoint
+
+> **You** — Go through every Playwright suite in this project. Show me what we actually test, what we miss and what I still need to review.
+
+1. **Inventory the tests.** The agent lists every suite, test and variant, including skipped and blocked cases. It reads the actions and assertions to see what each test proves.
+2. **Draft the behaviors.** For each suite, the agent writes a Given/When/Then walkthrough for each distinct workflow and maps the existing tests to it. It flags gaps for you to discuss. For example, “Publish article” might check that the author sees a success message without ever checking the reader’s view.
+3. **Connect the tests.** Once you agree on the behavior, the agent adds the Watchpoint adapter, roles, progress messages and checkpoints to the existing Playwright tests. It preserves the original assertions and identifies any checks it adds.
+4. **Review suite by suite.** The agent launches each case in Watchpoint. You compare the plan with the live result, leave notes and choose **Approve** or **Later**. The agent corrects deferred cases and brings them back to you.
+
+Ask the agent to reconcile the results against the original inventory. Every test should have a recorded outcome, including anything still unreviewed, skipped, blocked or failing. That gives you a full audit of the existing tests and a list of gaps to address. Watchpoint tracks approval per test variant. The agent or project launcher groups those results by suite.
+
+### 2. Turn a bug into a regression test
+
+> **You** — Readers see the article body after refreshing, but the title is missing. Which test should have caught that?
+
+The agent finds the publishing suite and compares the reported bug with the behavior file and the actual assertions. If no test covers the workflow, it proposes where to add one.
+
+> **AI** — The reader test checks only the body. Should the heading match the draft title exactly?
 >
-> **AI** — What should someone who already has the article open see? Should it update immediately, or can they refresh?
+> **You** — Yes. Add that to the behavior, then update the test. Show me that it catches the bug.
+
+The agent updates the behavior file first, then adds the Playwright assertion. When possible, it runs the new check against the broken version to confirm it fails for the reported reason. After the fix, the agent reruns the same case and opens Watchpoint so you can verify the heading and body together before approving the revised test.
+
+### 3. Build a new feature alongside its tests
+
+> **You** — We’re adding scheduled publishing. Let’s work out what the author and reader should see before we build it.
 >
-> **You** — They can refresh. Until I publish, they should only see “Unpublished.”
+> **AI** — Can the reader see a scheduled article before its publication time?
 >
-> **AI** — Here’s the behavior I’d write.
+> **You** — No. Draft the first workflow around that.
+
+The agent proposes a behavior file for your approval.
+
+> **Given** an author has scheduled an article for tomorrow
 >
-> **Given** an author has a draft and a reader sees “Unpublished”
+> **When** a reader visits the article today
 >
-> **When** the author publishes and the reader refreshes
->
-> **Then** the reader sees the published text.
->
-> **You** — Yes. Write that behavior and the test. Show me both views in Watchpoint.
+> **Then** the reader sees “Unpublished” and cannot read the draft.
 
-The agent saves the agreed wording, writes the Playwright actions and assertions, and launches a review. If the project already has a test for this behavior, the agent can adapt it and preserve its existing checks.
+Once you approve the wording, the agent implements the Playwright test as that part of the feature becomes available. You watch it run and approve the result. As you add publication, rescheduling and cancellation, the agent updates the behavior files with you, adds the matching checks and brings each new or changed workflow back for review.
 
-### Review what the AI wrote
+### 4. Revisit approvals after a large rewrite
 
-Watch the author and reader side by side. The text matches, so the test passes. But the title is missing. Leave a note at the publication checkpoint, capture the reader pane and choose **Later** at the end of the tracked review.
+> **You** — We replaced the editor. Run the affected suites, explain the failures and walk me through everything that needs fresh approval.
 
-> **You** — The reader needs the title too. Check my screenshot and tell me what the test missed.
->
-> **AI** — The test only compares the body. Should the reader see the exact draft title as the article heading?
->
-> **You** — Yes. Update the behavior and test to check both. If the app fails that check, show me the failure before changing the app.
+The agent runs the tests headlessly and compares failures with the last approved behaviors.
 
-The agent updates the walkthrough and assertions together, runs the test and brings it back for review. If the new check exposes a product bug, you decide how to handle it. The agent keeps the agreed expectation intact.
+| What the agent finds | What happens next |
+| --- | --- |
+| The Publish button moved into a menu. | The agent updates the Playwright interaction and keeps the expected result. |
+| Publishing now requires an editor’s approval. | You confirm the new requirement. The agent revises the behavior file first, then rewrites the affected tests. |
+| The reader lost the title again. | The agent reports a regression and preserves the assertion while the app is fixed. |
 
-### Approve and maintain the test
+The agent reruns the affected suites, checks for missing or skipped cases and queues the revised tests for your approval. Ask it to include workflows that still pass but whose requirements changed. If only the app changed, the agent can open an untracked walkthrough so you can inspect a previously approved test again.
 
-Choose **Approve** when the walkthrough demonstrates the behavior you agreed on. Your agreement in chat guides what the agent writes. The **Approve** button records your acceptance of the running test after the command succeeds.
+### What approval means
 
-The agent can now run the same checks headlessly for routine regression testing. On later tracked desktop runs, approved checkpoints advance automatically. Failures and required human tasks still pause playback.
+Your agreement in chat guides what the agent writes. Choosing **Approve** in a tracked Watchpoint review records your acceptance of that test variant after the command succeeds. Choose **Later** to keep it pending. A passing headless run never grants approval.
 
-> **You** — Publishing failed after yesterday’s change. Run the same case with fresh data and show me where it diverges from the approved behavior.
-
-The agent investigates and proposes a fix. If the requirement changed, agree on the new wording together. The agent updates the test, verifies the change and shows you the revised step for approval.
+On subsequent tracked desktop runs, approved checkpoints advance automatically. Failures and required human tasks still pause playback. For routine unattended testing, the agent runs the same actions and assertions headlessly.
 
 [Try the example](#try-the-publishing-example) · [Agent quick start](#agent-quick-start) · [Integrate a test](#integrate-a-test) · [Track approvals](#review-once-run-automatically) · [Platform support](#platform-support)
 
@@ -70,7 +91,7 @@ Ask your coding agent in the Watchpoint checkout.
 
 > Set up the publishing example in a temporary project. Run it headlessly first, then open it in Watchpoint. Let me control the walkthrough and keep the evidence for replay.
 
-The [demo](examples/pair.cjs) simulates publication by copying text between two in-memory pages. It needs no account or server. It illustrates the review controls. The real app test discussed above would also check the refresh and title.
+The [demo](examples/pair.cjs) simulates publication by copying text between two in-memory pages. It needs no account or server. It illustrates the review controls. The regression test in the bug example would also check the refresh and title.
 
 1. **Inspect the draft.** Confirm the reader sees **Unpublished**. Edit the author's text if you like, then choose **Next**.
 2. **Leave feedback.** At publication, compare the two panes. Enter `Reader needs a title`, select the reader screenshot and choose **Next**.
@@ -359,6 +380,8 @@ Pass a structured `previous` option to `review` for one fresh attempt. The host 
 The floating panel shows prior evidence at matching stops in live execution order. Check **Still broken** before advancing to link a follow-up. Required work and failures still interrupt playback. Next seeks the next finding and resumes normal inspection after the last. Each optional protocol `previous` object carries the note, optional fix and screenshot basenames. The desktop resolves images within `WP_PRIOR` and returns a `broken` boolean with each decision.
 
 ## Agent quick start
+
+Start with the [workflow the reviewer requested](#four-ways-to-use-watchpoint). For an audit or rewrite, capture the project's Playwright listings before changing tests. Track each suite, test, variant, behavior file and review key. Compare the final listings with the originals, explain any removals or replacements and report execution results separately from approval status. Include cases that never reached Watchpoint.
 
 For a new test, [draft the walkthrough with the reviewer](#draft-the-walkthrough-with-the-reviewer) and get their agreement before writing code. For a correction, confirm any change to the expected behavior before updating the test.
 
