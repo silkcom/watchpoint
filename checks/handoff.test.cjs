@@ -17,7 +17,7 @@ test('automated-only excludes a manual scenario before any setup in either mode'
         '-e',
         `require('./packages/playwright').review({scenario:'publish', humanRequired:true}, () => process.exit(3)).then(console.log)`,
       ],
-      { encoding: 'utf8' },
+      { cwd: path.resolve(__dirname, '..'), encoding: 'utf8' },
     )
     assert.equal(result.status, 0)
     assert.match(result.stderr, /Excluded.*publish/)

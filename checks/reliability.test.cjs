@@ -86,7 +86,7 @@ test(
  `,
         JSON.stringify(options),
       ],
-      { stdio: 'ignore' },
+      { cwd: path.resolve(__dirname, '..'), stdio: 'ignore' },
     )
     const [code, signal] = await require('node:events').once(child, 'exit')
     assert.equal(signal, 'SIGKILL')
