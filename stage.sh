@@ -16,6 +16,8 @@ mkdir -p "$out"/{probe/build,examples,cef,package}
 ditto --noextattr --norsrc "$app" "$out/probe/build/Watchpoint.app"
 cp "$sdk"/{LICENSE.txt,CREDITS.html} "$out/cef/"
 cp LICENSE README.md cli.cjs "$out/"
+mkdir -p "$out/skills/watchpoint"
+cp skills/watchpoint/SKILL.md "$out/skills/watchpoint/"
 cp LICENSE packages/playwright/{package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs} "$out/package/"
 COPYFILE_DISABLE=1 tar -czf "$out/adapter.tgz" -C "$out" package
 rm "$out"/package/{LICENSE,package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs}

@@ -2,6 +2,46 @@
 
 Local macOS feasibility prototype. A Blood program hosts named embedded Chromium panes through a native Cocoa and CEF bridge. An external Playwright process drives the same live pages as the reviewer.
 
+## Agent quick start
+
+When someone asks to watch a test, launch **one existing, instrumented journey** in a fresh local environment. Keep the process alive while they inspect the app. Each pane represents an independent session. The reviewer can focus a pane, compare the others, inspect assertions and submit a note or selected screenshots before advancing.
+
+1. Start in the host project's requested worktree. Read its agent instructions and Watchpoint guide. Find the matching test, role names, variant and checkpoints. Prefer a host launcher that provisions its own test data. A plain Playwright command will not gain review stops by running through the CLI.
+2. Verify the host uses disposable local state, synthetic credentials, fresh private directories and blocked external traffic. This build runs unsandboxed. Stop if isolation is uncertain. Confirm that the local desktop build exists for a visible run. Use a single worker.
+3. Choose a mode below. For a human walkthrough, leave the automation switch unset. Tell the user what to inspect at the first stop and leave the controls to them. A quiet process can be waiting for Next. Check the report and process before restarting.
+4. At completion, read the runner result and the private review together. Report what the assertions proved, what the reviewer observed, skipped or recovered steps and any incomplete checks. Treat notes as feedback. Preserve evidence for replay and remove owned transient state.
+
+| Request | Generic CLI options before `--` |
+| --- | --- |
+| Let me step through | No flags |
+| Watch at speed | `--continuous` |
+| Stop at a known checkpoint | `--target SCENARIO VARIANT ID [OCCURRENCE]` |
+| Run without a window | `--headless` |
+| Omit declared human tasks | Add `--automated-only` |
+
+Host wrappers can use different arguments. To test the runner itself, use this local demo from a project with Playwright installed. Set `WATCHPOINT` to the absolute checkout path. The demo uses two in-memory pages and requires no app login.
+
+```sh
+unset WP_VERIFY
+node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
+```
+
+The first stop checks that the reader still sees Unpublished. Change the author's draft and advance to compare the published text. See [replay](#revisit-a-review) to revisit a finding. To integrate a new journey, follow [the example](examples/pair.cjs), keep the same assertions in both modes and add stops at visible changes. Declare required human actions explicitly and verify their effects.
+
+### Optional Codex skill
+
+Agents can follow [the Watchpoint skill](skills/watchpoint/SKILL.md) directly. To install for Codex from this checkout on macOS, link the folder once. Keep the checkout in place.
+
+```sh
+skills="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills"
+if [ ! -e "$skills/watchpoint" ] && [ ! -L "$skills/watchpoint" ]; then
+  ln -s "$PWD/skills/watchpoint" "$skills/watchpoint"
+fi
+```
+
+Try “$watchpoint walk me through the publishing example” or “$watchpoint replay the first note from this review directory” in a session that sees the skill.
+
 ## Build the experiment
 
 Tested on Apple silicon with Blood 0.0.28, command line developer tools and the minimal macosarm64 [CEF build](https://cef-builds.spotifycdn.com/) 156.0.35+gee5e2fa. Supply the extracted SDK folder containing include and Release and put Blood on PATH. Build from the repository root.
@@ -131,10 +171,9 @@ For the live demo, follow [Build the experiment](#build-the-experiment) first. S
 
 At Draft, press Next. At Published, enter `Reader needs a title`, select the reader screenshot and press Next. Open `review.md` in the printed evidence directory. Keep that directory private. To repeat with a required human edit, run the same command with `--human` after `pair.cjs`. At the handoff, replace the author text with `Second edition` and click Finished. The example asserts the exact text before copying it to the reader.
 
-To revisit the first finding, set `EVIDENCE` to the first run’s printed directory and supply a trusted JSON array alongside its report.
+To revisit the submitted finding, set `EVIDENCE` to the first run’s printed directory containing `replay.json`. The example also accepts the older hand-written findings array as a file.
 
-    (umask 077 && printf '%s\n' '[{"id":"published","note":"Reader needs a title","screenshots":["published-reader.png"]}]' > "$EVIDENCE/findings.json")
-    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs" --previous "$EVIDENCE/findings.json"
+    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs" --previous "$EVIDENCE"
 
 Compare the new reader with the earlier screenshot. Check Still broken and advance to see a link in the new report. Remove the temporary directories when finished.
 

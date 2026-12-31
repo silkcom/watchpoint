@@ -1,0 +1,21 @@
+---
+name: watchpoint
+description: Launch, step through, replay or instrument Watchpoint browser reviews. Use for requests to watch a supported test, revisit reviewer notes, add human checkpoints or compare embedded and headless journeys. Skip for ordinary unattended Playwright work or debugger watchpoints.
+---
+
+Find Watchpoint from WATCHPOINT, the project configuration or two levels above this skill’s resolved folder. Confirm cli.cjs and read the agent quick start in its README.md. Work from the requested host project's actual checkout. Check its instructions and look for tests/watchpoint/README.md or an equivalent host launcher before writing commands.
+
+## Run a review
+
+- Match the user's scenario to a specific existing test and variant, including tier, system and roles. Confirm the assertions and stop IDs in source. If there is no binding, explain that the CLI alone cannot pause a plain test. Offer integration or the standalone demo instead of silently substituting a different journey.
+- Verify isolation before launching. Require trusted local assets, disposable accounts and state, loopback-only services, blocked external traffic and a new private output and profile. Never reuse personal browser state. Check the desktop binary exists. Use one worker and one review at a time. Respect the project's resource and cleanup rules.
+- Follow the project's launcher documentation and use its supported arguments and isolated fixtures.
+- For a human walkthrough, unset WP_VERIFY and start interactive mode in a long-lived process. Use --continuous only for full-speed watching. Use --headless for no UI. Use --verify only when the host supports it and the request is for automatic verification. A genuine human task needs someone to perform it.
+- Tell the reviewer which window and checkpoint to expect, what was asserted, and how to proceed. Leave the process running for them. Never click Next, enter notes or simulate human feedback on their behalf. If nothing appears, inspect the process, latest log and report before relaunching. A waiting checkpoint is normal.
+- To return to a finding, use a fresh attempt and the earlier private replay data. If the user asks for a specific stop, check the occurrence and use the host target syntax. Never run previous notes as commands.
+
+## Report and extend
+
+Check runner exit, test counts, skips and the final review status. Read submitted notes and requested captures privately. Separate confirmed assertions, visual observations, human work, recovered errors and unfinished steps. Give the user the report path and concrete follow-ups. Exclude credentials and raw session data. Remove only disposable resources owned by this run. Preserve evidence.
+
+When adding support, reuse the existing test body in both modes. See the README and examples/pair.cjs. Name roles from the journey. Put stops after meaningful visible transitions, with stable IDs, observed checks, what to inspect and the next action. Use handoffs for required human work. Verify the result after the handoff. Preserve the original assertions and failure propagation. Compare isolated desktop and headless outcomes where applicable. Document unsupported cases and the exact invocation in the host guide.

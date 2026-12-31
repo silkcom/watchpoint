@@ -86,12 +86,16 @@ async function main() {
   if (args.length) {
     if (args.length !== 2 || args[0] !== '--previous')
       throw Error('Invalid arguments')
-    const findings = JSON.parse(await fs.readFile(args[1], 'utf8'))
-    previous = {
-      scenario: 'publish',
-      variant: 'draft',
-      directory: path.resolve(path.dirname(args[1])),
-      findings,
+    if ((await fs.lstat(args[1])).isDirectory()) {
+      previous = args[1]
+    } else {
+      // Older demos accepted a file containing only the findings array.
+      previous = {
+        scenario: 'publish',
+        variant: 'draft',
+        directory: path.resolve(path.dirname(args[1])),
+        findings: JSON.parse(await fs.readFile(args[1], 'utf8')),
+      }
     }
   }
 
@@ -101,7 +105,7 @@ async function main() {
     return
   }
   const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), 'watchpoint-example-'),
+    path.join(await fs.realpath(os.tmpdir()), 'watchpoint-example-'),
   )
   const output = path.join(directory, 'evidence')
   const profile = path.join(directory, 'profile')
