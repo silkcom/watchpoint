@@ -27,14 +27,24 @@ Unfinished unless marked complete below.
     await fs.rename(file + '.tmp', file)
   }
   return {
+    get hasFindings() {
+      return findings.length > 0
+    },
     async finding({ id, occurrence, note, screenshots }) {
       if (!note?.trim() && !screenshots.length) return
-      findings.push({
-        id,
-        occurrence,
-        note: note?.trim() || 'Review screenshot',
-        screenshots,
-      })
+      const prior = findings.find(
+        (item) => item.id === id && item.occurrence === occurrence,
+      )
+      if (prior) {
+        prior.note += '\n' + note.trim()
+        prior.screenshots.push(...screenshots)
+      } else
+        findings.push({
+          id,
+          occurrence,
+          note: note?.trim() || 'Review screenshot',
+          screenshots,
+        })
       await replace(
         path.join(output, 'replay.json'),
         JSON.stringify({ scenario, variant, findings }, null, 2) + '\n',

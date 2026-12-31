@@ -37,7 +37,7 @@ static NSTextView *summary;
 static NSString *nextAction;
 static NSButton *advance, *resume, *endRun;
 static uint8_t exitChoice;
-static bool continuous, pauseRequested;
+static bool continuous, pauseRequested, approving;
 static bool submitted, ending, handoff, draft;
 
 bool wp_selected(int slot) { return roles[slot].capture.state == NSControlStateValueOn; }
@@ -91,6 +91,7 @@ static void arrange(void) {
         r->pane.frame = NSMakeRect(2, 2, tw-4, th-38);
     }
 }
+#include "outline.h"
 @interface CloseDelegate : NSObject <NSWindowDelegate, NSTextFieldDelegate, NSApplicationDelegate>
 @end
 @implementation CloseDelegate
@@ -100,7 +101,11 @@ static void arrange(void) {
     return NO;
 }
 - (void)controlTextDidChange:(NSNotification *)notification {
+    if (notification.object != notes) { savePlanNotes(); return; }
     draft = advance.enabled;
+}
+- (void)togglePlan:(id)sender {
+    displayPlan(planScroll.hidden);
 }
 - (void)windowDidResize:(NSNotification *)notification { arrange(); }
 - (void)scrolled:(NSNotification *)notification {
@@ -124,7 +129,15 @@ static void arrange(void) {
         }
         return;
     }
-    if (!endRun.hidden) {
+    if (previewing) {
+        if (!savePlanNotes()) return;
+        if (canRequest && hasPlanNotes()) exitChoice = sender == resume ? 14 : 13;
+        displayPlan(NO);
+        continuous = false;
+    } else if (approving) {
+        exitChoice = sender == advance ? 11 : 12;
+        continuous = false;
+    } else if (!endRun.hidden) {
         if (sender == endRun) exitChoice = 10;
         if (sender == resume) exitChoice = 9;
         endRun.hidden = YES;
@@ -326,8 +339,13 @@ static void start(void) {
         endRun.hidden = YES;
         add(endRun, 750, 10, 106, 36, NSViewMinXMargin);
         add(notes, 18, 16, 720, 24, NSViewWidthSizable);
-        add(resume, 856, 10, 130, 36, NSViewMinXMargin);
-        add(advance, 988, 10, 100, 36, NSViewMinXMargin);
+        add(resume, 856, 10, 104, 36, NSViewMinXMargin);
+        add(advance, 962, 10, 126, 36, NSViewMinXMargin);
+        const char *file = getenv("WP_OUTLINE");
+        if (file) {
+            NSData *data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:file]];
+            if (data) showPlan([NSJSONSerialization JSONObjectWithData:data options:0 error:nil], delegate);
+        }
         fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     }
     // The CLI starts the executable directly. Give it a normal Dock tile
@@ -433,6 +451,7 @@ void wp_previous(const uint8_t *line, size_t len) { @autoreleasepool {
     [comparison release];
     comparison = nil;
     NSDictionary *event = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:line length:len] options:0 error:NULL];
+    planEvent(event, delegate);
     [nextAction release];
     nextAction = [event[@"next"] copy];
     if (!getenv("WP_PRIOR")) return;
@@ -472,22 +491,26 @@ void wp_previous(const uint8_t *line, size_t len) { @autoreleasepool {
 } }
 
 // Resizing may autorelease CEF views. Drain before the next page close.
-void wp_show(const uint8_t *text, size_t len, bool human, bool failure, bool terminal) { @autoreleasepool {
+void wp_show(const uint8_t *text, size_t len, bool human, bool failure, bool terminal, bool approval) { @autoreleasepool {
+    approving = approval;
     handoff = human;
     exitChoice = 0;
     endRun.hidden = !failure;
     advance.hidden = terminal;
-    advance.title = human ? @"Finished" : @"Next";
+    advance.title = previewing ? @"Start" : approval ? @"Approve" : human ? @"Finished" : @"Next";
     checkpoint(text, len);
-    notes.enabled = YES;
+    notes.enabled = !previewing;
     notes.stringValue = @"";
     for (int i=0; i<wp_count(); i++) {
         roles[i].capture.state = NSControlStateValueOff;
         roles[i].capture.enabled = roles[i].browser != NULL;
     }
     pauseRequested = false;
-    resume.title = failure ? @"Skip test" : @"Continue";
-    resume.enabled = !human;
+    resume.title = approval ? @"Later" : failure ? @"Skip test" : @"Continue";
+    resume.enabled = !human && !previewing;
+    resume.hidden = NO;
+    advance.toolTip = resume.toolTip = nil;
+    planButtons();
     advance.enabled = YES;
     if (human || failure || !getenv("WP_VERIFY")) return;
     static int stop;

@@ -10,7 +10,7 @@ extern service Desktop {
     fn poll(mut buf: [u8], mut len: u64) -> u8 = "wp_poll"
     fn progress(text: [u8]) = "wp_progress"
     fn running(text: [u8]) -> bool = "wp_running"
-    fn show(text: [u8], human: bool, failure: bool, terminal: bool) = "wp_show"
+    fn show(text: [u8], human: bool, failure: bool, terminal: bool, approval: bool) = "wp_show"
     fn close() = "wp_close"
     fn reply(text: [u8]) -> bool = "wp_reply"
 }
@@ -67,7 +67,7 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
                 if !Desktop.reply(std.bytes.of_str(std.json.encode(ack))) { return 4 }
                 continue
             }
-            if stop.type != "checkpoint" && stop.type != "running" && stop.type != "handoff" && stop.type != "failure" && stop.type != "recovery" { return 3 }
+            if stop.type != "approval" && stop.type != "checkpoint" && stop.type != "running" && stop.type != "handoff" && stop.type != "failure" && stop.type != "recovery" { return 3 }
             let text = describe(stop)
             if stop.type == "running" && Desktop.running(std.bytes.of_str(text)) {
                 let ack = Ack { version: 1, type: "ack", run: run.clone(), sequence: sequence }
@@ -75,9 +75,9 @@ fn review() -> u8 needs { Desktop } fails { std.Malformed, std.json.Bad } {
                 continue
             }
             Desktop.previous(std.bytes.of_str(line))
-            Desktop.show(std.bytes.of_str(text), stop.type == "handoff", stop.type == "failure" || stop.type == "recovery", stop.type == "failure")
+            Desktop.show(std.bytes.of_str(text), stop.type == "handoff", stop.type == "failure" || stop.type == "recovery", stop.type == "failure", stop.type == "approval")
         } else {
-            if event != 2 && event != 6 && event != 7 && event != 8 && event != 9 && event != 10 { return 3 }
+            if event != 2 && event != 6 && event != 7 && event != 8 && event != 9 && event != 10 && event != 11 && event != 12 && event != 13 && event != 14 { return 3 }
             let note = std.text.from_utf8_slice(buf[0..len])?
             let selected: Vec<i32> = []
             let i: i32 = 0
@@ -97,10 +97,18 @@ test "Continue and Next send distinct decisions" {
     assert command(6) == "continue"
     assert command(8) == "finished"
     assert command(9) == "skip"
+    assert command(11) == "approve"
+    assert command(12) == "later"
+    assert command(13) == "request"
+    assert command(14) == "fixNow"
     assert command(10) == "end"
 }
 
 fn command(event: u8) -> str {
+    if event == 11 { return "approve" }
+    if event == 12 { return "later" }
+    if event == 13 { return "request" }
+    if event == 14 { return "fixNow" }
     if event == 9 { return "skip" }
     if event == 10 { return "end" }
     if event == 8 { return "finished" }

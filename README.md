@@ -1,104 +1,166 @@
 # Watchpoint
 
-Local macOS feasibility prototype. A Blood program hosts named embedded Chromium panes through a native Cocoa and CEF bridge. An external Playwright process drives the same live pages as the reviewer.
+Watchpoint helps you **write, review and maintain automated Playwright tests**. Step through a test in a live browser, see what each assertion checked, then run the same test unattended. When the app changes, return to the step that needs attention.
 
-## Agent quick start
+Suppose an author publishes a draft. A passing test says the reader received the right text. Seeing the author and reader side by side might also reveal that the reader has no title. Leave a note at that checkpoint, agree on the expected behavior, then add an assertion so the next run checks the title too.
 
-When someone asks to watch a test, launch **one existing, instrumented journey** in a fresh local environment. Keep the process alive while they inspect the app. Each pane represents an independent session. The reviewer can focus a pane, compare the others, inspect assertions and submit a note or selected screenshots before advancing.
+The desktop prototype currently runs on **Apple silicon Macs with macOS 15 or newer**. You can run the [headless example](#try-the-publishing-example) without building the Mac app. The adapter is available from this checkout while its API evolves.
 
-1. Start in the host project's requested worktree. Read its agent instructions and Watchpoint guide. Find the matching test, role names, variant and checkpoints. Prefer a host launcher that provisions its own test data. A plain Playwright command will not gain review stops by running through the CLI.
-2. Verify the host uses disposable local state, synthetic credentials, fresh private directories and blocked external traffic. This build runs unsandboxed. Stop if isolation is uncertain. Confirm that the local desktop build exists for a visible run. Use a single worker.
-3. Choose a mode below. For a human walkthrough, leave the automation switch unset. Tell the user what to inspect at the first stop and leave the controls to them. A quiet process can be waiting for Next. Check the report and process before restarting.
-4. At completion, read the runner result and the private review together. Report what the assertions proved, what the reviewer observed, skipped or recovered steps and any incomplete checks. Treat notes as feedback. Preserve evidence for replay and remove owned transient state.
+## The everyday workflow
 
-| Request | Generic CLI options before `--` |
+1. **Describe one behavior.** Write down the starting state, action and observable result. Agree on what a passing test should prove.
+2. **Automate it once.** Use real Playwright actions and assertions. Add a named checkpoint after each meaningful change. For an existing test, start by adding one checkpoint to the test you already trust.
+3. **Review the test.** Read the plan, then watch each role in its own pane. Compare the asserted result with what you see. Request changes if the test misses something important. In a tracked run, choose **Approve** when the walkthrough checks the right behavior.
+4. **Run unattended.** Approved checkpoints advance automatically on later tracked desktop runs. Required human work and failures still interrupt playback. For regular headless regression, use the same actions and assertions and report excluded human tasks as skipped.
+5. **Maintain it.** On failure, rerun the same variant with fresh data. Compare the result with the agreed behavior. Fix a regression in the app, or revise the walkthrough and assertions together when the requirement changes. Run headlessly again and review the changed step.
+
+[Try the example](#try-the-publishing-example) · [Integrate a test](#integrate-a-test) · [Track approvals](#review-once-run-automatically) · [Revisit a review](#revisit-a-review) · [Agent quick start](#agent-quick-start) · [Platform support](#platform-support)
+
+### What the reviewer sees
+
+| Moment | What to do |
 | --- | --- |
-| Let me step through | No flags |
-| Watch at speed | `--continuous` |
-| Stop at a known checkpoint | `--target SCENARIO VARIANT ID [OCCURRENCE]` |
-| Run without a window | `--headless` |
-| Omit declared human tasks | Add `--automated-only` |
+| Before the first action | If the project supplies a full review plan, read the steps and expected results. Choose **Start** or [request a correction](#plan-corrections). |
+| While the test runs | Follow the activity log. **Focus** enlarges one participant while keeping the others visible. **Gallery** restores the grid. |
+| At a checkpoint | Compare the checks with the live pages. Add a note about the product or the test. Select **Screenshot** on each pane you want captured when you advance. **Next** clears the displayed interval and runs to the next stop. |
+| During playback | **Continue** plays through optional checks. **Pause at next** stops at the next checkpoint. Use an untracked run to step through every approved checkpoint. |
+| At a human task | Follow the instructions in the named pane, then choose **Finished**. The test should verify the result. The notes field is for feedback. |
+| At a failure | Read what was being attempted. Only a [recoverable step](#failure-recovery) can continue after a manual correction. Describe what you did so the author can reproduce it. |
+| At the end of a tracked review | **Approve** accepts the test as written. Choose **Later** if the test needs another pass. A project queue can open the next test automatically. |
 
-Host wrappers can use different arguments. To test the runner itself, use this local demo from a project with Playwright installed. Set `WATCHPOINT` to the absolute checkout path. The demo uses two in-memory pages and requires no app login.
+The publishing example demonstrates the live panes, checkpoints, notes and replay. A project supplies the written plan, test selection and queue. You can use Watchpoint without an AI agent.
+
+## Try the publishing example
+
+Start in the Watchpoint checkout with Node.js 22 or newer and npm. The [example](examples/pair.cjs) uses two in-memory pages. It copies the draft between them to simulate publication, so you can try the review controls without an account or a server.
+
+### Run the automated test
+
+Use a temporary npm project so the example can load Playwright from the working directory. Keep this shell open for the desktop steps.
 
 ```sh
+export WATCHPOINT="$PWD"
+export DEMO="$(mktemp -d)"
+cd "$DEMO"
+npm init -y
+npm install playwright
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium --only-shell
+node "$WATCHPOINT/cli.cjs" --headless -- node "$WATCHPOINT/examples/pair.cjs"
+```
+
+Expect `Headless publication verified` and exit code 0. The test checks that the reader starts with **Unpublished** and ends with the author's text. No desktop build is needed for this run.
+
+### Build the macOS desktop
+
+Use **trusted, disposable, local test data only**. The desktop runs without the Chromium sandbox and exposes a loopback debugging endpoint. It uses the mock Keychain. Your project must isolate its servers, block external traffic, use synthetic accounts and remove temporary profiles. Keep reports and screenshots private.
+
+The tested build uses Apple's command line developer tools, Blood 0.0.28 on `PATH` and the minimal macosarm64 [CEF SDK](https://cef-builds.spotifycdn.com/) 156.0.35+gee5e2fa. Replace the path below with the extracted folder containing `include` and `Release`.
+
+```sh
+export CEF_SDK=/absolute/path/to/sdk
+"$WATCHPOINT/probe/build.sh"
+```
+
+### Watch the same test
+
+From the temporary project, launch without `--headless`.
+
+```sh
+cd "$DEMO"
 unset WP_VERIFY
 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
 ```
 
-The first stop checks that the reader still sees Unpublished. Change the author's draft and advance to compare the published text. See [replay](#revisit-a-review) to revisit a finding. To integrate a new journey, follow [the example](examples/pair.cjs), keep the same assertions in both modes and add stops at visible changes. Declare required human actions explicitly and verify their effects.
+1. At `draft`, confirm the reader still sees **Unpublished**. Edit the author's text if you like, then choose **Next**.
+2. At `published`, compare the two panes. Enter `Reader needs a title`, select the reader screenshot and choose **Next**.
+3. Open `review.md` in the evidence directory printed by the command. The assertion about the text passed. The missing title is a separate observation.
 
-### Optional Codex skill
+### Try approval and automatic playback
 
-Agents can follow [the Watchpoint skill](skills/watchpoint/SKILL.md) directly. To install for Codex from this checkout on macOS, link the folder once. Keep the checkout in place.
+From the same temporary project, run this command twice. Choose **Approve** after the first walkthrough if it checks what you expect. On the second run, the same checks execute without waiting for Next. The example has no written plan, so the first review starts at the draft checkpoint.
 
 ```sh
-skills="${CODEX_HOME:-$HOME/.codex}/skills"
-mkdir -p "$skills"
-if [ ! -e "$skills/watchpoint" ] && [ ! -L "$skills/watchpoint" ]; then
-  ln -s "$PWD/skills/watchpoint" "$skills/watchpoint"
-fi
+cd "$DEMO"
+node "$WATCHPOINT/cli.cjs" --review "$DEMO/reviews" publish.draft "$WATCHPOINT/examples/pair.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
 ```
 
-Try “$watchpoint walk me through the publishing example” or “$watchpoint replay the first note from this review directory” in a session that sees the skill.
+Use the original untracked command to step through again without changing approval. Keep the note from your earlier run for the replay below.
 
-## Build the experiment
+### Check a fix
 
-Tested on Apple silicon with Blood 0.0.28, command line developer tools and the minimal macosarm64 [CEF build](https://cef-builds.spotifycdn.com/) 156.0.35+gee5e2fa. Supply the extracted SDK folder containing include and Release and put Blood on PATH. Build from the repository root.
+Set `EVIDENCE` to the directory printed by the first desktop run, where you left the title note. It should contain `replay.json`. Rerun after a change, or run immediately to see the unchanged result.
 
-    CEF_SDK=/absolute/path/to/sdk ./probe/build.sh
-    (cd probe && blood check && blood test --engine vm)
+```sh
+export EVIDENCE=/absolute/path/to/evidence
+node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs" --previous "$EVIDENCE"
+```
 
-Use **trusted, disposable, local test data only**. This development build uses an ad hoc helper, no Chromium sandbox and a loopback debugging endpoint. The native host requires a new empty, owner-only profile directory. Both the main process and helper binaries use the Chromium mock Keychain to avoid accessing personal credentials. The host project owns test authentication, external request blocking, server isolation and removal of the temporary profile after exit.
+The test starts fresh and pauses at the finding. Compare the reader pane with the saved screenshot. If the problem remains, select **Still broken** and advance to link the reports. To inspect just the publication step without prior evidence, use its scenario, variant and checkpoint ID.
 
-## First milestone
+```sh
+node "$WATCHPOINT/cli.cjs" --target publish draft published -- node "$WATCHPOINT/examples/pair.cjs"
+```
 
-The CommonJS review helper accepts a Playwright chromium driver, an unused private output path and an unused profile path. Its callback receives a dictionary of live pages keyed by role ID and a stop function. The host must await each stop with a stable unique id, title, checks and next action. A stop sends one JSON line to Blood and waits for the reviewer. Next captures only the checked panes before returning and appends a Markdown entry. A normal run needs no automation flags. WP_VERIFY=1 is reserved for the smoke test that exercises the controls automatically, including resizing, a note and a selected pane screenshot. WP_ZOOM=0.48 fits the desktop fixture used for validation.
+For a required human edit, append `--human` after `pair.cjs` in the ordinary desktop command. At the handoff, replace the draft with exactly `Second edition` and click **Finished**. The test verifies the edit. The demo rejects handoffs and previous findings in headless mode.
 
-To check a freshly launched probe independently, run checks/embedded.cjs from a Playwright project with WP_PORT set to its debugging port. The check requires fresh blank panes and tests input, per-pane cookies and local storage on the same origin, reload and resumption. It navigates both panes. Do not use it against a live review.
+## Integrate a test
 
-This prototype has no release artifacts or supported external API yet.
+From your own Playwright project, install the local adapter and import `review` from `@watchpoint/playwright`.
 
-## Launch a local project
+```sh
+npm install --save-dev "$WATCHPOINT/packages/playwright"
+```
 
-From a trusted project directory with Playwright installed, set WATCHPOINT to the absolute path of this checkout. Build the desktop first. Try the standalone publishing example, editing the author draft at the first stop.
+Use [examples/pair.cjs](examples/pair.cjs) as a complete CommonJS reference. Its relative import points to the same adapter. Start with one scenario and one variant, such as `publish` and `draft`.
 
-    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
+- **Share the test body.** Put the actions and hard assertions in a function that receives pages by role and an awaited `stop` callback. Use a stable ID for each checkpoint so earlier findings still match after a wording change.
+- **In desktop mode**, pass that function to `review({ chromium, roles, scenario, variant, output, profile }, journey)`. Supply your project's Chromium driver and two unused paths inside a fresh private directory. The adapter creates both directories and supplies the live pages. Remove the profile in `finally` and retain the evidence.
+- **In unattended mode**, supply your usual isolated Playwright pages and a no-op stop function. Keep assertions outside the no-op. The CLI sets `WP_HEADLESS=1` and clears `WP_DESKTOP` for `--headless`. Your code must select this path because `review()` requires the desktop.
 
-Replace everything after `--` with your project's own command and arguments. The launcher preserves cwd, standard streams, host environment and exit status, adding WP_DESKTOP for the adapter. Supply a command that calls the adapter in a single worker. A command without integration runs normally without a window.
+The CLI runs the command after `--` in the current directory and forwards its exit status. It cannot insert checkpoints into an unmodified test. For example, if your integrated test is called `tests/publish.spec.js`, run one worker and allow enough time for review.
 
-Add `packages/playwright` as a local file dependency and import `review` from `@watchpoint/playwright`. This provisional package is private and takes the project's own chromium object. See [the example](examples/pair.cjs) for the API. Supply fresh output and profile paths and clean up the profile after review. The legacy probe helper defaults to the adjacent build. Run `node --test checks/*.test.cjs` for browser-free checks.
-
-### Local protocol v1
-
-One desktop child hosts one scenario attempt. Role IDs start with a letter and use up to 64 ASCII letters, digits, underscores or hyphens. Display names are distinct single-line labels. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
-
-Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
-
-    {"version":1,"type":"checkpoint","run":"r1","scenario":"publish","variant":"draft","attempt":1,"pages":["author","reader"],"sequence":1,"id":"draft","title":"Draft ready","checks":["Reader sees Unpublished"],"next":"Publish"}
-    {"version":1,"type":"next","run":"r1","sequence":1,"note":"","selected":[1]}
-
-Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The selected indices request screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
+```sh
+node "$WATCHPOINT/cli.cjs" -- npx playwright test tests/publish.spec.js --workers=1
+node "$WATCHPOINT/cli.cjs" --headless -- npx playwright test tests/publish.spec.js --workers=1
+```
 
 ### Write the walkthrough first
 
 Start with the behavior a person wants to verify. Write a readable walkthrough in the host project before implementing its Playwright steps. For example, a publishing test could read like this.
 
-> **Given** the reader sees an unpublished article.
+> **Given** the reader sees “Unpublished”.
+>
 > **When** the author publishes the draft.
-> **Then** the reader sees the author's text without refreshing.
+>
+> **Then** the reader sees the author's text.
 
-Keep one behavior file per distinct journey in the host project. The same journey can be exercised by multiple fixtures. Pin a reviewed revision for the preconditions and each step in test code. Check these before setup, reporting the affected file, line and step ID if the wording changes. Keep the ID stable across edits so reviewers can return to earlier findings. Review the implementation before accepting a new revision. Bind stable step IDs to Playwright actions and hard assertions. Load the wording from that document so the live activity and report use the same language. Use the same bindings for headless runs. Watchpoint accepts text and never executes instructions from Markdown.
+Keep a complete user task together. For example, create a draft, publish it, check the reader’s view and reload to verify persistence. Give each meaningful change a checkpoint. Avoid separate tests for every click or a pause after every field. Split journeys when the setup or goal changes. Use variants for different roles, permissions or fixtures.
+
+The host project connects the behavior file to the test.
+
+1. Give each step a stable ID and bind it to Playwright actions and hard assertions. Load the displayed wording from the file. Keep the same bindings in headless mode.
+2. Pin reviewed revisions for the preconditions and each step. Before setup, fail on missing, reordered or changed steps and identify the file, line and ID. Review the corresponding code before updating a revision. Keep IDs stable so older findings still match.
+3. Expand the chosen variant into an ordered plan. Pass it as `outline` to `review`. Supply the same rows to `stop.plan` as their groups execute. Pass the reviewed revision to each checkpoint so changes to expectations count even when the title stays the same.
+
+For example, assume the host has loaded a one-step plan and checked its revision. The following runs inside the shared journey.
 
 ```js
-await stop.progress('reader', scenario.given, { record: true })
-await stop.progress('author', step.when, { record: true, source: step.ref })
+await stop.plan?.([step])
+await stop.progress?.('reader', step.given, { record: true })
+await stop.progress?.('author', step.when, { record: true, source: step.ref })
+stop.expected?.(step.then)
 await publishDraft()
 await expect(readerArticle).toHaveText(draftText)
-await stop({ id: step.id, title: step.title, checks: ['✓ ' + step.then], next: nextTitle })
+await stop({
+  id: step.id,
+  revision: step.revision,
+  title: step.title,
+  checks: ['✓ ' + step.then],
+  next: 'Finish review',
+})
 ```
 
-The optional source reference, such as `tests/publish.behavior.md:8`, appears in the saved review. Keep the live wording free of file paths. The host owns revision checks and maps step IDs to real code. The adapter displays what the host reports.
+Watchpoint displays supplied text and never executes instructions from Markdown. The optional source reference, such as `tests/publish.behavior.md:8`, appears in the saved review. Keep the live wording free of file paths. The host owns revision checks and maps step IDs to real code. The adapter displays what the host reports. The standalone example uses inline text so it can run without a behavior file.
 
 A recorded action says what is being attempted. Show the checked outcome only after verifying it. Keep unverified visual expectations under `lookFor` or use a required handoff. When wording changes, review the corresponding assertion. Matching IDs cannot verify the meaning of prose.
 
@@ -107,25 +169,59 @@ A recorded action says what is being attempted. Show the checked outcome only af
 Send short, concrete updates as the work happens. The desktop appends each message to a scrolling list, then displays the checkpoint title, checks and next action below it. Advancing clears the previous interval and starts with the next action. Continuous playback keeps recent entries visible. The report records the checkpoints. Progress stays transient unless you pass `{ record: true }` for safe walkthrough text. Neither kind counts as an assertion.
 
 ```js
-await stop.progress('author', 'Opening the draft')
+await stop.progress?.('author', 'Opening the draft')
 await openDraft()
-await stop.progress('reader', 'Checking the public view')
+await stop.progress?.('reader', 'Checking the public view')
 await checkPublicView()
 ```
 
 Use a role declared for the journey. Await each update in order. Keep secrets, personal data, typed values and raw selectors out of messages. Write activity for steps that take time or change the screen. Avoid artificial sleeps. If a headless helper substitutes a plain no-op for stop, use `await stop.progress?.(...)` as in the example.
 
-To check the Cocoa log after downloading the build prerequisites, run from the root with CEF_SDK set.
+## Review once, run automatically
+
+To have Watchpoint remember which tests you reviewed, wrap a command selecting **one exact test variant**. Use a private ignored directory per project and a stable key per variant.
 
 ```sh
-(
-  set -e
-  check=$(mktemp -d)
-  trap 'rm -f "$check/activity"; rmdir "$check"' EXIT
-  clang -mmacosx-version-min=15.0 -I"$CEF_SDK" -F"$CEF_SDK/Release" -framework 'Chromium Embedded Framework' -framework Cocoa checks/activity.m -o "$check/activity"
-  DYLD_FRAMEWORK_PATH="$CEF_SDK/Release" "$check/activity"
-)
+node "$WATCHPOINT/cli.cjs" --review .local-reviews publish.draft tests/publish.spec.js -- npx --no-install playwright test tests/publish.spec.js --workers=1 -g 'publish draft$'
 ```
+
+Keep the key unique across roles, fixtures and human versus automated variants. Use the same working directory on every run. The host supplies Playwright, fixtures, browser restrictions, the role list and checkpoint calls. Approval records a person’s review of the test. A passing run only establishes that its assertions succeeded. The command must fail on a failed test. Avoid retries or soft skips that hide failures from the command exit code.
+
+- Step through the first walkthrough. Choose **Approve** if the checks and behavior are right, or **Later** to revisit. Only a clean command exit saves an explicit acceptance. A note alone does not defer approval.
+- Repeat the same command to advance through approved checkpoints automatically. Required handoffs and failures still stop in desktop mode. Add `--headless` after the source path to record exit status without interactive review. Use separate untracked commands for replay, targeting, continuous playback, automated-only filtering and desktop verification.
+- Call `stop.trackSource(relativePath)` for additional local test helpers before the first stop. Pass a stable `revision` on each stop for its expected behavior (defaults to title). Use `stop.expected(description)` before the action so a failure can explain the expected result. Recorded behavior references are tracked too. Test code changes can require full review. Stable ordered checkpoints can auto-advance when only another step revision changes. Arbitrary unregistered dependencies and product code are outside the fingerprint.
+- For a local inventory call `state(directory, key, source)` from `packages/playwright/approvals.cjs`. The status is new, approved, changed or failed. Failure retains the prior acceptance. Keep this private local history separate from run evidence. Run only one writer per key.
+
+### Plan corrections
+
+For a new or changed tracked review, supply the **complete outline** before calling the scenario. Each row has `id`, `title`, optional `given`, `when`, `then`, and an optional source reference `ref`. Pass helper filenames in `sources` so a correction can be tracked even if the scenario never starts. The adapter checks the order and wording against each group passed to `stop.plan`. A group-only preview appears when that group is reached and cannot skip earlier work.
+
+| Reviewer choice | What happens |
+| --- | --- |
+| **Start** | The scenario callback begins. The launcher may already have created fixtures and blank browser panes. |
+| **Request fixes** | Typing a nonblank step note replaces Start with this button. Submit to save the notes and skip the scenario. A queue can move directly to the next test. Clear all notes to restore Start. |
+| **Fix now** | An assisted queue can hold this place while the agent revises and verifies the same test, then show it again before proceeding. |
+| **Later** after running | Keep the test pending. For replay, leave the note on the affected checkpoint before advancing to the approval screen. A note alone does not cancel an explicit approval. |
+
+Step notes autosave in private `plan-notes.json`. A clean finish merges them with checkpoint notes in `review.md` and `replay.json`. After an interruption, check the autosaved file too. Keep private evidence outside version control.
+
+### Connect a review queue
+
+The CLI runs one command. The host selects variants, starts a fresh attempt for each and decides what happens next.
+
+- If `review()` returns `{ requested: 'request' }` or `{ requested: 'fixNow' }`, mark that test **skipped** in the host runner. A clean exit records the deferral and the private `request.mode` and `request.output`. Never count the skipped scenario as a passing test.
+- After each command exits, read its status. Advance after approval. For a deferred test with notes, keep its key on a waiting list while reviewing other tests. Stop on an unexplained failure or an interrupted review.
+- Enable `WP_ASSISTED=1` only when a live agent monitors the queue and the launcher handles `fixNow`. Hold that request instead of advancing. Watchpoint does not start an agent, wake an idle chat or apply edits.
+- For either correction, review the notes, revise the behavior and assertions together and rerun the exact key with `--review DIRECTORY KEY SOURCE --headless`. Confirm the test ran and passed. The tracker sees the command exit status and tracked file changes, so check for skipped tests yourself.
+- Offer a verified revision for **human review** when the record is ready, still deferred and has no failure. The ready flag can outlast a later edit. Confirm the files still match the version you verified, or rerun the check. Show a held case first. Other corrected cases can rejoin the queue later. Rebuild the pending list to pick up newly added cases and previously approved suites invalidated by edits. A shared helper change can affect several approvals.
+
+## Revisit a review
+
+After a reviewer submits a note or captures a pane, the adapter saves a private `replay.json` beside `review.md`. Pass that earlier run's absolute, canonical output directory as `previous` to `review`. Use a new output directory and a fresh profile. The adapter reruns setup, stops at matching findings, and keeps mandatory human steps. It checks the scenario, variant and checkpoint occurrence before presenting prior evidence. Each entry may include an optional `fix` string for the reviewer.
+
+Only use trusted local evidence. The file contains reviewer text and the names of successfully saved screenshots. Drafts stay in Markdown. A previous run with no submitted findings has no replay file. A failure that no longer occurs may leave a checkpoint unreachable, which the new report flags for review.
+
+## Adapter reference
 
 ### Recording assertions
 
@@ -133,10 +229,10 @@ Supply the host's hard Playwright Test `expect` to `review({expect, ...}, callba
 
     await stop.progress('reader', 'Checking draft visibility')
     const expect = stop.forRole('reader')
-    expect(draftVisible, 'Draft visible to reader').toBe(false)
+    expect(draftVisible, 'Draft stays private').toBe(false)
     await stop({ id: 'private-draft', title: 'Draft stays private', lookFor: 'A draft excerpt in the reader view', next: 'Publish' })
 
-Equivalently use `stop.expect('reader', draftVisible, 'Draft visible to reader').toBe(false)`. Await asynchronous matchers. The next stop collects outcomes including throws, and remaining checks trigger a reserved `watchpoint.final` stop before teardown. Supply one-based scenario attempt and explicitly report skipped checks with `stop.skipped(role, description)`. Independent expect imports, soft assertions and internal polling retries are outside this adapter's coverage.
+Equivalently use `stop.expect('reader', draftVisible, 'Draft stays private').toBe(false)`. Await asynchronous matchers. The next stop collects outcomes including throws, and remaining checks trigger a reserved `watchpoint.final` stop before teardown. Supply one-based scenario attempt and explicitly report skipped checks with `stop.skipped(role, description)`. Independent expect imports, soft assertions and internal polling retries are outside this adapter's coverage.
 
 Supported comparisons display only numeric, boolean and null inputs. Strings, objects and locator observations remain unavailable. Unknown matchers report the call outcome without values. Use only non-sensitive data in comparisons and authored descriptions. Run adapter tests from a project with @playwright/test installed to include real matcher coverage.
 
@@ -152,7 +248,7 @@ The adapter sends the ordered display names in `WP_ROLES`, separated by newlines
 
 ### Execution modes
 
-Next runs one authored interval. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks always stop. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_DESKTOP. The host owns worker count and timeouts.
+Next runs to the next checkpoint. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks stop desktop playback. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_DESKTOP. The host owns worker count and timeouts.
 
 Continue sends the same decision as Next with type `continue`. During continuous execution an optional checkpoint has type `running`. The desktop replies with a progress-style ack unless the reviewer requested a pause, in which case it awaits a decision.
 
@@ -204,27 +300,79 @@ Pass a structured `previous` option to `review` for one fresh attempt. The host 
 
 The floating panel shows prior evidence at matching stops in live execution order. Check **Still broken** before advancing to link a follow-up. Required work and failures still interrupt playback. Next seeks the next finding and resumes normal inspection after the last. Each optional protocol `previous` object carries the note, optional fix and screenshot basenames. The desktop resolves images within `WP_PRIOR` and returns a `broken` boolean with each decision.
 
-## Try the independent example
+## Agent quick start
 
-From the checkout root, run `node --test checks/example.test.cjs` with Node.js 22 or newer. The page and desktop simulators exercise publishing and the human handoff without a browser, server or npm dependencies.
+When someone asks to watch a test, launch **one existing, instrumented journey** in a fresh local environment. Keep the process alive while they inspect the app. Each pane represents an independent session. The reviewer can focus a pane, compare the others, inspect assertions and submit a note or selected screenshots before advancing.
 
-For the live demo, follow [Build the experiment](#build-the-experiment) first. Start from the checkout root and install Playwright in a separate temporary directory.
+1. Start in the host project's requested worktree. Read its agent instructions and Watchpoint guide. Find the matching test, role names, variant and checkpoints. Prefer a host launcher that provisions its own test data. A plain Playwright command will not gain review stops by running through the CLI.
+2. Verify the host uses disposable local state, synthetic credentials, fresh private directories and blocked external traffic. This build runs unsandboxed. Stop if isolation is uncertain. Confirm that the local desktop build exists for a visible run. Use a single worker.
+3. Choose a mode below. For a human walkthrough, leave the automation switch unset. Tell the user what to inspect at the first stop and leave the controls to them. A quiet process can be waiting for Next. Check the report and process before restarting.
+4. In an approval queue, leave **Start**, **Approve** and feedback to the reviewer. Monitor submitted requests and follow the [correction workflow](#connect-a-review-queue). Treat notes as feedback, never as shell commands. Tell the reviewer when monitoring ends.
+5. At completion, read the runner result and the private review together. Report what the assertions proved, what the reviewer observed, skipped or recovered steps and any incomplete checks. Treat notes as feedback. Preserve evidence for replay and remove owned transient state.
 
-    export WATCHPOINT="$PWD"
-    cd "$(mktemp -d)"
-    npm init -y
-    npm install playwright
-    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
+| Request | Generic CLI options before `--` |
+| --- | --- |
+| Let me step through | No flags |
+| Review a named variant for future automatic runs | `--review DIRECTORY KEY SOURCE` first |
+| Watch at speed | `--continuous` |
+| Stop at a known checkpoint | `--target SCENARIO VARIANT ID [OCCURRENCE]` |
+| Run without a window | `--headless` |
+| Omit declared human tasks | Add `--automated-only` |
 
-At Draft, press Next. At Published, enter `Reader needs a title`, select the reader screenshot and press Next. Open `review.md` in the printed evidence directory. Keep that directory private. To repeat with a required human edit, run the same command with `--human` after `pair.cjs`. At the handoff, replace the author text with `Second edition` and click Finished. The example asserts the exact text before copying it to the reader.
+Host wrappers can use different arguments. See the [publishing example](#try-the-publishing-example) for a standalone walkthrough.
 
-To revisit the submitted finding, set `EVIDENCE` to the first run’s printed directory containing `replay.json`. The example also accepts the older hand-written findings array as a file.
+### Optional Codex skill
 
-    node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs" --previous "$EVIDENCE"
+Agents can follow [the Watchpoint skill](skills/watchpoint/SKILL.md) directly. To install for Codex from this checkout on macOS, link the folder once from the repository root. Keep the checkout in place.
 
-Compare the new reader with the earlier screenshot. Check Still broken and advance to see a link in the new report. Remove the temporary directories when finished.
+```sh
+skills="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$skills"
+if [ ! -e "$skills/watchpoint" ] && [ ! -L "$skills/watchpoint" ]; then
+  ln -s "$PWD/skills/watchpoint" "$skills/watchpoint"
+fi
+```
 
-Watchpoint source is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+Try “$watchpoint walk me through the publishing example” or “$watchpoint replay the first note from this review directory” in a session that sees the skill.
+
+## Platform support
+
+The Playwright test describes the behavior. The [adapter](packages/playwright/index.cjs) connects to the browser over the Chrome DevTools Protocol and exchanges review events with a desktop process over stdin and stdout. The [CLI](cli.cjs) currently selects a macOS app bundle.
+
+A Windows or Linux port could reuse the test bodies, role IDs, checkpoint protocol and report format. The platform work includes hosting isolated Chromium panes, implementing the reviewer controls, launching browser helpers and packaging the desktop. The current host uses [Blood](probe/main.blood), [Cocoa and CEF](probe/desktop.m) and a [macOS build script](probe/build.sh). There is no Windows or Linux desktop build yet.
+
+For a new host, start with the publishing example. Verify that sessions stay isolated, Next resumes the correct step, screenshots match the selected role and failures reach the runner. Compare the results with headless playback.
+
+## Developer checks
+
+From the checkout root, run `node --test checks/example.test.cjs` for the simulated publishing walkthrough or `node --test checks/*.test.cjs` for the browser-free suite. With the desktop prerequisites installed, run `(cd probe && blood check && blood test --engine vm)`.
+
+`WP_VERIFY=1` is reserved for automated smoke tests of the desktop controls. It can enter a note and select a screenshot. `WP_ZOOM=0.48` fits the desktop fixture used for validation.
+
+To check a freshly launched probe independently, run checks/embedded.cjs from a Playwright project with WP_PORT set to its debugging port. The check requires fresh blank panes and tests input, per-pane cookies and local storage on the same origin, reload and resumption. It navigates both panes. Do not use it against a live review.
+
+To check the Cocoa log after downloading the build prerequisites, run from the root with CEF_SDK set.
+
+```sh
+(
+  set -e
+  check=$(mktemp -d)
+  trap 'rm -f "$check/activity"; rmdir "$check"' EXIT
+  clang -mmacosx-version-min=15.0 -I"$CEF_SDK" -F"$CEF_SDK/Release" -framework 'Chromium Embedded Framework' -framework Cocoa checks/activity.m -o "$check/activity"
+  DYLD_FRAMEWORK_PATH="$CEF_SDK/Release" "$check/activity"
+)
+```
+
+### Local protocol v1
+
+One desktop child hosts one scenario attempt. Role IDs start with a letter and use up to 64 ASCII letters, digits, underscores or hyphens. Display names are distinct single-line labels. Loopback CDP carries browser traffic only. Only the adapter and its child use their private stdin/stdout pipes for control. Host logs stay separate.
+
+Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes including newline. Await the answer before another action. The two lines below show the request and response.
+
+    {"version":1,"type":"checkpoint","run":"r1","scenario":"publish","variant":"draft","attempt":1,"pages":["author","reader"],"sequence":1,"id":"draft","title":"Draft ready","checks":["Reader sees Unpublished"],"next":"Publish"}
+    {"version":1,"type":"next","run":"r1","sequence":1,"note":"","selected":[1]}
+
+Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The selected indices request screenshots before resuming. A full preflight checkpoint uses `watchpoint.plan` with `outline` and `canRequest`. It accepts `next`, `request` and, when assisted, `fixNow`. An `approval` event accepts `approve` or `later`. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
 
 ## Local macOS release check
 
@@ -245,8 +393,6 @@ To opt into an already installed Google Chrome for the headless example, append 
 
     node "$KIT/cli.cjs" --headless -- node "$KIT/examples/pair.cjs" --chrome
 
-## Revisit a review
+## License
 
-After a reviewer submits a note or captures a pane, the adapter saves a private `replay.json` beside `review.md`. Pass that earlier run's absolute, canonical output directory as `previous` to `review`. Use a new output directory and a fresh profile. The adapter reruns setup, stops at matching findings, and keeps mandatory human steps. It checks the scenario, variant and checkpoint occurrence before presenting prior evidence. Each entry may include an optional `fix` string for the reviewer.
-
-Only use trusted local evidence. The file contains reviewer text and the names of successfully saved screenshots. Drafts stay in Markdown. A previous run with no submitted findings has no replay file. A failure that no longer occurs may leave a checkpoint unreachable, which the new report flags for review.
+Watchpoint source is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.

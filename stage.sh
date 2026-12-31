@@ -16,11 +16,13 @@ mkdir -p "$out"/{probe/build,examples,cef,package}
 ditto --noextattr --norsrc "$app" "$out/probe/build/Watchpoint.app"
 cp "$sdk"/{LICENSE.txt,CREDITS.html} "$out/cef/"
 cp LICENSE README.md cli.cjs "$out/"
+mkdir -p "$out/packages/playwright"
+cp packages/playwright/approvals.cjs "$out/packages/playwright/"
 mkdir -p "$out/skills/watchpoint"
 cp skills/watchpoint/SKILL.md "$out/skills/watchpoint/"
-cp LICENSE packages/playwright/{package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs} "$out/package/"
+cp LICENSE packages/playwright/{package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs,approvals.cjs} "$out/package/"
 COPYFILE_DISABLE=1 tar -czf "$out/adapter.tgz" -C "$out" package
-rm "$out"/package/{LICENSE,package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs}
+rm "$out"/package/{LICENSE,package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs,approvals.cjs}
 rmdir "$out/package"
 sed "s|require('../packages/playwright')|require(require.resolve('@watchpoint/playwright', { paths: [process.cwd()] }))|" examples/pair.cjs > "$out/examples/pair.cjs"
 grep -q '@watchpoint/playwright' "$out/examples/pair.cjs"

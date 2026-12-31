@@ -56,6 +56,8 @@ async function review(
     desktop = process.env.WP_DESKTOP,
     scenario = 'default',
     source = scenario,
+    outline = [],
+    sources = [],
     variant = 'default',
     attempt = 1,
     roles = ['Browser'],
@@ -118,8 +120,47 @@ async function review(
     attempt,
     pages: ids,
   }
+  const approval =
+    process.env.WP_REVIEW_SESSION &&
+    !target &&
+    !previous &&
+    process.env.WP_VERIFY !== '1'
+      ? require('./approvals.cjs').walkthrough(
+          JSON.parse(process.env.WP_REVIEW_SESSION),
+          JSON.stringify([scenario, variant, ids, names]),
+        )
+      : null
+  const assisted = process.env.WP_ASSISTED === '1'
+  let request,
+    decision,
+    incomplete = false,
+    lastActivity,
+    expected
   await fs.mkdir(output, { mode: 0o700 })
   await fs.mkdir(profile, { mode: 0o700 })
+  const planNotes = path.resolve(output, 'plan-notes.json')
+  const planFile = path.resolve(output, 'outline.json')
+  const preview = approval?.preview
+  const planned = new Map()
+  function trackReferences(steps) {
+    if (approval) for (const { ref } of steps) if (ref) approval.source(ref)
+  }
+  function rowsOf(steps) {
+    return steps.map(({ id, occurrence, title, given, when, then }) => {
+      const key = checkpointKey({ id, occurrence })
+      if (planned.has(key)) throw Error('Duplicate outline step: ' + key)
+      planned.set(key, { id, occurrence })
+      return { key, title, given, when, then }
+    })
+  }
+  if (approval) for (const file of sources) approval.source(file)
+  trackReferences(outline)
+  const initial = preview ? rowsOf(outline) : []
+  if (initial.length)
+    await fs.writeFile(planFile, JSON.stringify(initial), {
+      mode: 0o600,
+      flag: 'wx',
+    })
   const port = await openPort()
   const endpoint = 'http://127.0.0.1:' + port
   const app = spawn(desktop, [], {
@@ -129,6 +170,8 @@ async function review(
       WP_PROFILE: path.resolve(profile),
       WP_ROLES: names.join('\n'),
       WP_PORT: String(port),
+      WP_PLAN_NOTES: planNotes,
+      WP_OUTLINE: initial.length ? planFile : undefined,
       WP_PRIOR: previous?.directory,
       WP_PANEL: '1',
       ...(process.env.WP_VERIFY === '1' ? { WP_VERIFY: '1' } : {}),
@@ -172,17 +215,26 @@ async function review(
     let continuous = process.env.WP_CONTINUOUS === '1'
     async function send(
       type,
-      { id, occurrence, title, checks, next, previous },
+      { id, occurrence, title, checks, next, previous, outline },
     ) {
-      const choices = {
-        failure: ['skip', 'end'],
-        recovery: ['next', 'skip', 'end'],
-        handoff: ['finished'],
-      }[type] ?? ['next', 'continue']
+      const canRequest = Boolean(
+        outline && initial.length && !started && id === 'watchpoint.plan',
+      )
+      const choices = canRequest
+        ? ['next', 'request', ...(assisted ? ['fixNow'] : [])]
+        : {
+            approval: ['approve', 'later'],
+            failure: ['skip', 'end'],
+            recovery: ['next', 'skip', 'end'],
+            handoff: ['finished'],
+          }[type] ?? ['next', 'continue']
       sequence++
       const line =
         JSON.stringify({
           ...identity,
+          outline,
+          canRequest: canRequest || undefined,
+          assisted: (canRequest && assisted) || undefined,
           previous,
           type,
           sequence,
@@ -246,16 +298,30 @@ async function review(
     async function stop(options, failure) {
       inStop = true
       const decision = await inspect(options, failure)
+      expected = undefined
       inStop = false
       return decision
     }
     async function inspect(
-      { id, occurrence, title, checks = [], next, lookFor, required, handoff },
+      {
+        id,
+        occurrence,
+        title,
+        checks = [],
+        next,
+        lookFor,
+        required,
+        handoff,
+        revision,
+      },
       failure,
     ) {
       const key = checkpointKey({ id, occurrence })
       if (handoff && !humanRequired) throw Error('Undeclared human work')
-      if (id === 'watchpoint.final' && !failure)
+      if (
+        (id === 'watchpoint.final' || id === 'watchpoint.approve') &&
+        !failure
+      )
         throw Error('Invalid checkpoint')
       if (
         seen.has(key) ||
@@ -275,6 +341,9 @@ async function review(
         checks.some((text) => typeof text !== 'string')
       )
         throw Error('Invalid checkpoint description')
+      const matched =
+        (!failure || failure === 'final') &&
+        approval?.visit(key, revision ?? title)
       seen.add(key)
       const finding = prior.get(key)
       if (finding || (seeking && destination === key)) {
@@ -284,12 +353,13 @@ async function review(
       if (attempt > 1) title += ' (Retry ' + (attempt - 1) + ')'
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
+      if (checks.some((check) => /^(FAIL|SKIP) /.test(check))) incomplete = true
       const type =
         (failure !== 'final' && failure) ||
         (handoff
           ? 'handoff'
           : !finding &&
-            (seeking || prior.size || continuous) &&
+            (seeking || prior.size || continuous || matched) &&
             !required &&
             !checks.some((check) => check.startsWith('FAIL '))
           ? 'running'
@@ -344,6 +414,7 @@ async function review(
         if (timeout)
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - started))
       }
+      if (type === 'approval') decision = result.type
       const { selected } = result
       if (
         selected.some(
@@ -433,12 +504,69 @@ async function review(
         handoff: true,
       })
     }
+    let started = false,
+      cursor = 0
+    stop.plan = async (steps) => {
+      trackReferences(steps)
+      if (!preview) return
+      if (initial.length) {
+        for (const step of steps) {
+          const plannedStep = initial[cursor++]
+          if (
+            !plannedStep ||
+            plannedStep.key !== checkpointKey(step) ||
+            ['title', 'when', 'then', 'given'].some(
+              (field) => plannedStep[field] !== step[field],
+            )
+          )
+            throw Error('Review outline differs at ' + step.id)
+        }
+      }
+      const additions = rowsOf(
+        steps.filter((step) => !planned.has(checkpointKey(step))),
+      )
+      if (started && !additions.length) return
+      const rows = started ? additions : [...initial, ...additions]
+      if (!rows.length) return
+      const timeout = testInfo?.timeout
+      const at = performance.now()
+      if (timeout) testInfo.setTimeout(0)
+      inStop = true
+      try {
+        const choice = await send('checkpoint', {
+          id: 'watchpoint.plan',
+          title: scenario + ' · ' + variant + ' — Review the plan',
+          checks: [
+            initial.length
+              ? 'Start to run. Add a note to request fixes and skip this test.'
+              : 'Add notes beside any step. Choose Start when ready.',
+          ],
+          next: rows[0].title,
+          outline: rows,
+        })
+        if (choice.type !== 'next') request = choice.type
+        started = !request
+        inStop = false
+      } finally {
+        if (timeout)
+          testInfo.setTimeout(timeout + Math.ceil(performance.now() - at))
+      }
+    }
+    stop.trackSource = (file) => approval?.source(file)
+    stop.expected = (text) => {
+      expected = text
+    }
     stop.progress = (role, text, { record = false, source } = {}) => {
       const title = describe(role, text)
+      lastActivity = title
       const show = () => send('progress', { title, checks: [], next: '' })
       if (!record) return show()
-      if (source !== undefined && !/^[\w./-]+\.behavior\.md:[1-9]\d*$/.test(source))
+      if (
+        source !== undefined &&
+        !/^[\w./-]+\.behavior\.md:[1-9]\d*$/.test(source)
+      )
         throw Error('Invalid behavior reference')
+      if (source) approval?.source(source)
       const ref = source ? ' · `' + source + '`' : ''
       return log.append('\n' + title + ref + '\n').then(show)
     }
@@ -447,8 +575,11 @@ async function review(
     stop.forRole = (role) => (actual, text) => stop.expect(role, actual, text)
     let returned = false
     try {
-      await run(pages, stop)
-      returned = true
+      if (initial.length) await stop.plan([])
+      if (!request) {
+        await run(pages, stop)
+        returned = true
+      }
     } catch (error) {
       if (!inStop && !terminating) {
         try {
@@ -456,6 +587,10 @@ async function review(
             {
               id: 'watchpoint.final',
               title: 'FAIL — scenario stopped and cannot resume',
+              checks: [
+                lastActivity && 'During — ' + lastActivity,
+                expected && 'Expected — ' + expected,
+              ].filter(Boolean),
               next: 'Skip test or end run',
             },
             'failure',
@@ -489,9 +624,26 @@ async function review(
         await log.append('\n' + reason + '\n')
         if (returned) throw Error(reason)
       }
-      if (!seen.size) await log.append('\nNo inspection checkpoints reached.\n')
+      if (!request && !seen.size)
+        await log.append('\nNo inspection checkpoints reached.\n')
     }
     if (recovered) throw recovered.error
+    if (started && [...planned.keys()].some((key) => !seen.has(key)))
+      throw Error('Review outline contains unvisited checkpoints')
+    if (approval && seen.size && !incomplete && approval.needsReview) {
+      await stop(
+        {
+          id: 'watchpoint.approve',
+          title: 'Review complete — ' + scenario + ' · ' + variant,
+          checks: [
+            seen.size +
+              ' checkpoints reached. Does this test check the right behavior?',
+          ],
+          next: 'Approve for automatic runs, or choose Later to keep it in review.',
+        },
+        'approval',
+      )
+    }
     if (
       app.exitCode !== null ||
       app.signalCode ||
@@ -516,6 +668,36 @@ async function review(
     if (!failed && (!result || result[0] !== 0))
       throw Error('Watchpoint did not exit cleanly')
   }
+  if (planned.size) {
+    const notes = JSON.parse(
+      await fs.readFile(planNotes, 'utf8').catch((error) => {
+        if (error.code === 'ENOENT') return '{}'
+        throw error
+      }),
+    )
+    for (const [key, step] of planned) {
+      const note = notes[key]?.trim()
+      if (!note) continue
+      await log.append(
+        '\nPlan note — ' +
+          key +
+          '\n\n    ' +
+          note.replace(/\n/g, '\n    ') +
+          '\n',
+      )
+      await log.finding({ ...step, note, screenshots: [] })
+    }
+  }
+  if (request) {
+    if (!log.hasFindings)
+      throw Error('A fix request requires a saved plan note')
+    await log.append('\nFixes requested before Start. Test skipped.\n')
+    approval.later(true, { mode: request, output: path.resolve(output) })
+    return { requested: request }
+  }
   await log.append('\nScenario complete.\n')
+  const noted = log.hasFindings
+  if (decision === 'approve') approval.approve(noted)
+  if (decision === 'later') approval.later(noted)
 }
 module.exports = { review }

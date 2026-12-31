@@ -40,6 +40,49 @@ input.on('line', (line) => {
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
+  if (event.id === 'watchpoint.plan') {
+    if (event.outline[0].key === 'revision') {
+      assert.equal(event.canRequest, true)
+      require('node:fs').writeFileSync(
+        process.env.WP_PLAN_NOTES,
+        JSON.stringify({ revision: 'Please add persistence' }),
+      )
+      console.log(
+        JSON.stringify({
+          version: 1,
+          run,
+          sequence,
+          type: event.assisted ? 'fixNow' : 'request',
+          note: '',
+          selected: [],
+        }),
+      )
+      return
+    }
+    assert.deepEqual(
+      event.outline.map((row) => row.key),
+      ['first', 'second'],
+    )
+    require('node:fs').writeFileSync(
+      process.env.WP_PLAN_NOTES,
+      JSON.stringify({ second: 'preview note' }),
+      { flag: 'wx' },
+    )
+  }
+  if (event.type === 'approval') {
+    assert.equal(event.id, 'watchpoint.approve')
+    console.log(
+      JSON.stringify({
+        version: 1,
+        run,
+        sequence,
+        type: 'approve',
+        note: '',
+        selected: [],
+      }),
+    )
+    return
+  }
   const expected = {
     view: ['author — Checking revision'],
     draft: [
@@ -50,6 +93,8 @@ input.on('line', (line) => {
   }
   assert.deepEqual(activity.splice(0), expected[event.id] || [])
   if (
+    (['reviewed-check', 'first', 'second'].includes(event.id) &&
+      event.type === 'running') ||
     event.id === 'routine' ||
     event.id === 'inserted' ||
     (event.id === 'loop' && event.occurrence === 1)
