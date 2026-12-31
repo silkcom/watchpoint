@@ -61,3 +61,29 @@ for (const decision of ['skip', 'end'])
     assert.deepEqual(events, ['capture', decision])
     assert.match(await read(options), /investigate/)
   })
+
+test('unattended verification ends on failure without pretending a reviewer repaired it', async (t) => {
+  const options = await fixture(t)
+  const original = Error('private')
+  const before = process.env.WP_VERIFY
+  process.env.WP_VERIFY = '1'
+  t.after(() => {
+    if (before === undefined) delete process.env.WP_VERIFY
+    else process.env.WP_VERIFY = before
+  })
+  await assert.rejects(
+    review(options, async (_, stop) => {
+      await stop.recover(
+        { id: 'repair', title: 'Publish draft', next: 'Verify' },
+        async () => {
+          throw original
+        },
+      )
+      assert.fail('must stop')
+    }),
+    (err) => err === original,
+  )
+  const report = await read(options)
+  assert.match(report, /Verification stopped on failure/)
+  assert.doesNotMatch(report, /repaired manually|Scenario complete|private/)
+})

@@ -318,6 +318,15 @@ async function review(
               : ''),
         )
       }
+      // An unattended smoke run cannot repair a failed action. Retain the
+      // failure checkpoint and propagate the original error without hanging.
+      if (
+        process.env.WP_VERIFY === '1' &&
+        ['failure', 'recovery'].includes(type)
+      ) {
+        await log.append('\nVerification stopped on failure.\n')
+        return 'end'
+      }
       const timeout = type !== 'running' && testInfo?.timeout
       const started = performance.now()
       if (timeout) testInfo.setTimeout(0)
