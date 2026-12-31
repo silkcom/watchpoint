@@ -61,4 +61,14 @@ async function priorFindings({ directory, findings }, keyFor, output) {
   }
   return prior
 }
-module.exports = { priorFindings }
+async function loadPrevious(directory) {
+  await privatePath(directory, true)
+  const file = path.join(directory, 'replay.json')
+  await privatePath(file)
+  const { scenario, variant, findings } = JSON.parse(
+    await fs.readFile(file, 'utf8'),
+  )
+  return { directory, scenario, variant, findings }
+}
+
+module.exports = { priorFindings, loadPrevious }

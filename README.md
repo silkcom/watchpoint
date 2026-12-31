@@ -158,3 +158,9 @@ Advance through both stops and inspect the Markdown evidence. Headless uses Play
 To opt into an already installed Google Chrome for the headless example, append `--chrome` to the example arguments. This selects Playwright’s Chrome channel and retains the mock Keychain. The flag is only accepted in headless mode.
 
     node "$KIT/cli.cjs" --headless -- node "$KIT/examples/pair.cjs" --chrome
+
+## Revisit a review
+
+After a reviewer submits a note or captures a pane, the adapter saves a private `replay.json` beside `review.md`. Pass that earlier run's absolute, canonical output directory as `previous` to `review`. Use a new output directory and a fresh profile. The adapter reruns setup, stops at matching findings, and keeps mandatory human steps. It checks the scenario, variant and checkpoint occurrence before presenting prior evidence. Each entry may include an optional `fix` string for the reviewer.
+
+Only use trusted local evidence. The file contains reviewer text and the names of successfully saved screenshots. Drafts stay in Markdown. A previous run with no submitted findings has no replay file. A failure that no longer occurs may leave a checkpoint unreachable, which the new report flags for review.

@@ -80,3 +80,37 @@ test('duplicate and missing findings fail explicitly', async (t) => {
   )
   assert.match(await read(options), /Missing findings old, later/)
 })
+
+test('saved decisions replay by scenario, variant and occurrence from a private report folder', async (t) => {
+  const options = await fixture(t)
+  const checkpoint = {
+    id: 'first',
+    occurrence: 2,
+    title: 'Inspect',
+    next: 'Proceed',
+  }
+  await review(options, async (_, stop) => stop(checkpoint))
+  const directory = await fs.realpath(options.output)
+  const file = path.join(directory, 'replay.json')
+  const saved = await fs.readFile(file, 'utf8')
+  assert.equal((await fs.stat(file)).mode & 0o777, 0o600)
+  assert.deepEqual(JSON.parse(saved), {
+    scenario: 'publish',
+    variant: 'draft',
+    findings: [{ id: 'first', occurrence: 2, note: 'first', screenshots: [] }],
+  })
+  const repeat = await fixture(t)
+  repeat.previous = directory
+  await review(repeat, async (_, stop) => {
+    await stop({ id: 'inserted', title: 'Earlier', next: 'Inspect' })
+    await stop(checkpoint)
+  })
+  assert.match(await read(repeat), /Previous.*first/is)
+  assert.equal(await fs.readFile(file, 'utf8'), saved)
+  await assert.rejects(
+    review({ ...repeat, variant: 'wrong' }, assert.fail),
+    /conflicting/,
+  )
+  await fs.chmod(file, 0o644)
+  await assert.rejects(review(repeat, assert.fail), /private local evidence/)
+})

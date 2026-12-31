@@ -1,4 +1,4 @@
-const { priorFindings } = require('./previous.cjs')
+const { priorFindings, loadPrevious } = require('./previous.cjs')
 const { report } = require('./report.cjs')
 const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
@@ -100,6 +100,7 @@ async function review(
     attempt < 1
   )
     throw Error('Invalid scenario identity')
+  if (typeof previous === 'string') previous = await loadPrevious(previous)
   if (
     previous &&
     (target || scenario !== previous.scenario || variant !== previous.variant)
@@ -351,6 +352,7 @@ async function review(
       }
       if (handoff)
         await log.append('\nFinished — reviewer confirmed completion.\n')
+      const screenshots = []
       for (const [index, role] of identity.pages.entries()) {
         if (!selected.includes(index)) continue
         const name = key + '-' + role + '.png'
@@ -367,8 +369,16 @@ async function review(
           await log.append('\n' + warning + '\n')
           continue
         }
+        screenshots.push(name)
         await log.append('\n![' + role + '](' + name + ')\n')
       }
+      await log.finding({
+        id,
+        occurrence,
+        screenshots,
+        note:
+          result.broken && !result.note?.trim() ? finding.note : result.note,
+      })
       if (result.type === 'skip' || result.type === 'end') {
         await onDecision?.(result.type)
         return result.type

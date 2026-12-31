@@ -233,6 +233,10 @@ test('a closed selection preserves the note and remaining captures before resumi
     const report = await read()
     assert.match(report, /Capture failed.*author/)
     assert.match(report, /!\[reader\]\(both-reader.png\)/)
+    const saved = JSON.parse(
+      await fs.readFile(path.join(options.output, 'replay.json'), 'utf8'),
+    )
+    assert.deepEqual(saved.findings.at(-1).screenshots, ['both-reader.png'])
     assert.equal(
       await fs.readFile(path.join(options.output, 'both-reader.png'), 'utf8'),
       'abc',

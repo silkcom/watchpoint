@@ -16,15 +16,30 @@ Unfinished unless marked complete below.
 `
   await fs.writeFile(file, body, { mode: 0o600, flag: 'wx' })
   // Replace the draft atomically so an interruption leaves the last snapshot readable.
+  const findings = []
   let suffix = ''
-  async function save() {
-    await fs.writeFile(file + '.tmp', body + suffix, {
+  const save = () => replace(file, body + suffix)
+  async function replace(file, text) {
+    await fs.writeFile(file + '.tmp', text, {
       mode: 0o600,
       flag: 'wx',
     })
     await fs.rename(file + '.tmp', file)
   }
   return {
+    async finding({ id, occurrence, note, screenshots }) {
+      if (!note?.trim() && !screenshots.length) return
+      findings.push({
+        id,
+        occurrence,
+        note: note?.trim() || 'Review screenshot',
+        screenshots,
+      })
+      await replace(
+        path.join(output, 'replay.json'),
+        JSON.stringify({ scenario, variant, findings }, null, 2) + '\n',
+      )
+    },
     draft: (note) => {
       suffix = '\nDraft\n' + noteBlock(note)
       return save()
