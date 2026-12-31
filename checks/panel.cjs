@@ -11,6 +11,7 @@ const server = http.createServer((_, res) =>
   ),
 )
 server.listen(Number(process.env.WP_PORT), '127.0.0.1')
+const activity = []
 let sequence = 0,
   run
 const input = createInterface({ input: process.stdin })
@@ -35,10 +36,19 @@ input.on('line', (line) => {
   assert.equal(process.env.WP_LEFT, undefined)
   assert.equal(process.env.WP_RIGHT, undefined)
   if (event.type === 'progress') {
-    assert.equal(event.title, 'author — Checking revision')
+    activity.push(event.title)
     console.log(JSON.stringify({ version: 1, type: 'ack', run, sequence }))
     return
   }
+  const expected = {
+    view: ['author — Checking revision'],
+    draft: [
+      'author — Opening the draft',
+      'reader — Checking the public view before publication',
+    ],
+    published: ['reader — Publishing the draft and comparing both views'],
+  }
+  assert.deepEqual(activity.splice(0), expected[event.id] || [])
   if (
     event.id === 'routine' ||
     event.id === 'inserted' ||

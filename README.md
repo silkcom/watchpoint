@@ -80,6 +80,31 @@ Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes in
 
 Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The selected indices request screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
 
+### Show live activity
+
+Send short, concrete updates as the work happens. The desktop appends each message to a scrolling list, then displays the checkpoint title, checks and next action below it. Advancing clears the previous interval and starts with the next action. Continuous playback keeps recent entries visible. The report records the checkpoints. Transient activity does not count as an assertion.
+
+```js
+await stop.progress('author', 'Opening the draft')
+await openDraft()
+await stop.progress('reader', 'Checking the public view')
+await checkPublicView()
+```
+
+Use a role declared for the journey. Await each update in order. Keep secrets, personal data, typed values and raw selectors out of messages. Write activity for steps that take time or change the screen. Avoid artificial sleeps. If a headless helper substitutes a plain no-op for stop, use `await stop.progress?.(...)` as in the example.
+
+To check the Cocoa log after downloading the build prerequisites, run from the root with CEF_SDK set.
+
+```sh
+(
+  set -e
+  check=$(mktemp -d)
+  trap 'rm -f "$check/activity"; rmdir "$check"' EXIT
+  clang -mmacosx-version-min=15.0 -I"$CEF_SDK" -F"$CEF_SDK/Release" -framework 'Chromium Embedded Framework' -framework Cocoa checks/activity.m -o "$check/activity"
+  DYLD_FRAMEWORK_PATH="$CEF_SDK/Release" "$check/activity"
+)
+```
+
 ### Recording assertions
 
 Supply the host's hard Playwright Test `expect` to `review({expect, ...}, callback)`. Within the callback use the role-bound function for standard assertions.

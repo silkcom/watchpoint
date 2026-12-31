@@ -34,6 +34,7 @@ int wp_count(void) { return (int)names.count; }
 static int live, panelHeight;
 static NSTextField *notes;
 static NSTextView *summary;
+static NSString *nextAction;
 static NSButton *advance, *resume, *endRun;
 static uint8_t exitChoice;
 static bool continuous, pauseRequested;
@@ -311,7 +312,7 @@ static void start(void) {
         summary.editable = NO;
         summary.font = [NSFont systemFontOfSize:13];
         summary.textColor = NSColor.labelColor;
-        summary.string = @"Running…";
+        summary.string = @"Opening review…";
         notes = [NSTextField textFieldWithString:@""];
         notes.placeholderString = @"Optional note · Selected screenshots may include sensitive information";
         notes.delegate = delegate;
@@ -355,16 +356,54 @@ static void start(void) {
     [window orderFront:nil];
 }
 
+// Progress is transient. Only authored messages reach the panel, never
+// page contents, typed values or Playwright selectors.
+static void appendActivity(NSString *text, BOOL checkpoint) {
+    if (!text.length) return;
+    NSTextStorage *log = summary.textStorage;
+    NSString *prefix = log.length ? (checkpoint ? @"\n\n" : @"\n") : @"";
+    NSString *line = [prefix stringByAppendingString:checkpoint ? text : [@"•  " stringByAppendingString:text]];
+    NSDictionary *style = @{
+        NSFontAttributeName: [NSFont systemFontOfSize:13],
+        NSForegroundColorAttributeName: checkpoint ? NSColor.labelColor : NSColor.secondaryLabelColor
+    };
+    [log beginEditing];
+    NSUInteger start = log.length + prefix.length;
+    [log appendAttributedString:[[[NSAttributedString alloc] initWithString:line attributes:style] autorelease]];
+    if (checkpoint) {
+        NSRange heading = [text lineRangeForRange:NSMakeRange(0, 0)];
+        [log addAttribute:NSFontAttributeName value:[NSFont boldSystemFontOfSize:13]
+                    range:NSMakeRange(start, heading.length)];
+    }
+    // Bound continuous playback while keeping the newest event intact.
+    if (log.length > 131072 && start) {
+        NSUInteger trim = MIN(start, log.length - 65536);
+        NSRange old = [log.string lineRangeForRange:NSMakeRange(0, trim)];
+        [log deleteCharactersInRange:NSMakeRange(0, MIN(start, NSMaxRange(old)))];
+    }
+    [log endEditing];
+    [summary scrollRangeToVisible:NSMakeRange(log.length, 0)];
+}
+
+static void beginInterval(void) {
+    summary.string = @"";
+    appendActivity(nextAction, NO);
+    [nextAction release];
+    nextAction = nil;
+}
+
 void wp_progress(const uint8_t *text, size_t len) { @autoreleasepool {
-    summary.string = [[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease];
-    [summary scrollRangeToVisible:NSMakeRange(0,0)];
+    appendActivity([[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease], NO);
 } }
+static void checkpoint(const uint8_t *text, size_t len) {
+    appendActivity([[[NSString alloc] initWithBytes:text length:len encoding:NSUTF8StringEncoding] autorelease], YES);
+}
 bool wp_running(const uint8_t *text, size_t len) { @autoreleasepool {
     if (pauseRequested) return false;
     continuous = true;
     resume.title = @"Pause at next";
     resume.enabled = YES;
-    wp_progress(text, len);
+    checkpoint(text, len);
     return true;
 } }
 static NSPanel *comparison;
@@ -393,8 +432,10 @@ void wp_previous(const uint8_t *line, size_t len) { @autoreleasepool {
     broken = nil;
     [comparison release];
     comparison = nil;
-    if (!getenv("WP_PRIOR")) return;
     NSDictionary *event = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:line length:len] options:0 error:NULL];
+    [nextAction release];
+    nextAction = [event[@"next"] copy];
+    if (!getenv("WP_PRIOR")) return;
     NSDictionary *previous = event[@"previous"];
     if (![previous isKindOfClass:NSDictionary.class]) return;
     comparison = [[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,470,440)
@@ -437,7 +478,7 @@ void wp_show(const uint8_t *text, size_t len, bool human, bool failure, bool ter
     endRun.hidden = !failure;
     advance.hidden = terminal;
     advance.title = human ? @"Finished" : @"Next";
-    wp_progress(text, len);
+    checkpoint(text, len);
     notes.enabled = YES;
     notes.stringValue = @"";
     for (int i=0; i<wp_count(); i++) {
@@ -491,7 +532,7 @@ uint8_t wp_poll(uint8_t *buf, size_t cap, uint64_t *len) {
             [comparison orderOut:nil];
             submitted = false;
             notes.enabled = NO;
-            summary.string = @"Running…";
+            beginInterval();
             for (int i=0; i<wp_count(); i++) roles[i].capture.enabled = NO;
             if (exitChoice) return exitChoice;
             return handoff ? 8 : continuous ? 6 : 2;

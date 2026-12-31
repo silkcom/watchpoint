@@ -6,7 +6,9 @@ const { review } = require('../packages/playwright')
 
 async function publish(options, human = false) {
   const journey = async ({ author, reader }, stop) => {
+    await stop.progress?.('author', 'Opening the draft')
     await author.setContent('<h1>Author</h1><textarea>First edition</textarea>')
+    await stop.progress?.('reader', 'Checking the public view before publication')
     await reader.setContent('<h1>Reader</h1><p>Unpublished</p>')
     const article = reader.locator('p')
     assert.equal(await article.innerText(), 'Unpublished')
@@ -28,6 +30,7 @@ async function publish(options, human = false) {
       })
     const text = await author.locator('textarea').inputValue()
     if (human) assert.equal(text, 'Second edition')
+    await stop.progress?.('reader', 'Publishing the draft and comparing both views')
     await article.evaluate((node, value) => (node.textContent = value), text)
     assert.equal(await article.textContent(), text)
     await stop({
