@@ -34,6 +34,7 @@ for (const human of [false, true]) {
       )
       assert.equal(report.includes('Finished —'), human)
       assert.match(report, /Reader text matches/)
+      assert.doesNotMatch(report, /Opening the draft/)
     },
   )
 }

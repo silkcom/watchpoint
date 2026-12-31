@@ -80,9 +80,29 @@ Send one UTF-8 JSON line to desktop stdin per checkpoint, at most 65536 bytes in
 
 Use a fresh run UUID, positive attempt, unique checkpoint IDs and contiguous sequences starting at one. Progress uses the same sequence and identity with type `progress`, title, empty checks and empty next. Await `{"version":1,"type":"ack","run":"r1","sequence":1}` before sending another event. Unknown versions and commands fail closed. Ignore duplicate or stale replies by run and sequence. The selected indices request screenshots before resuming. EOF from the adapter ends the desktop session. A disconnect while waiting fails the review. Process status conveys completion or failure.
 
+### Write the walkthrough first
+
+Start with the behavior a person wants to verify. Write a readable walkthrough in the host project before implementing its Playwright steps. For example, a publishing test could read like this.
+
+> **Given** the reader sees an unpublished article.
+> **When** the author publishes the draft.
+> **Then** the reader sees the author's text without refreshing.
+
+Keep the text in the host's behavior document. Bind stable step IDs to Playwright actions and hard assertions. Load the wording from that document so the live activity and report use the same language. Use the same bindings for headless runs. Watchpoint accepts text and never executes instructions from Markdown.
+
+```js
+await stop.progress('reader', scenario.given, { record: true })
+await stop.progress('author', step.when, { record: true })
+await publishDraft()
+await expect(readerArticle).toHaveText(draftText)
+await stop({ id: step.id, title: step.title, checks: ['✓ ' + step.then], next: nextTitle })
+```
+
+A recorded action says what is being attempted. Show the checked outcome only after verifying it. Keep unverified visual expectations under `lookFor` or use a required handoff. When wording changes, review the corresponding assertion. Matching IDs cannot verify the meaning of prose.
+
 ### Show live activity
 
-Send short, concrete updates as the work happens. The desktop appends each message to a scrolling list, then displays the checkpoint title, checks and next action below it. Advancing clears the previous interval and starts with the next action. Continuous playback keeps recent entries visible. The report records the checkpoints. Transient activity does not count as an assertion.
+Send short, concrete updates as the work happens. The desktop appends each message to a scrolling list, then displays the checkpoint title, checks and next action below it. Advancing clears the previous interval and starts with the next action. Continuous playback keeps recent entries visible. The report records the checkpoints. Progress stays transient unless you pass `{ record: true }` for safe walkthrough text. Neither kind counts as an assertion.
 
 ```js
 await stop.progress('author', 'Opening the draft')

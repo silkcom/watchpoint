@@ -433,8 +433,11 @@ async function review(
         handoff: true,
       })
     }
-    stop.progress = (role, text) =>
-      send('progress', { title: describe(role, text), checks: [], next: '' })
+    stop.progress = (role, text, { record = false } = {}) => {
+      const title = describe(role, text)
+      const show = () => send('progress', { title, checks: [], next: '' })
+      return record ? log.append('\n' + title + '\n').then(show) : show()
+    }
     stop.skipped = (role, text) => pending.push('SKIP ' + describe(role, text))
     stop.expect = assertions(expect, describe, pending)
     stop.forRole = (role) => (actual, text) => stop.expect(role, actual, text)
