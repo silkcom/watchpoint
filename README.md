@@ -1,6 +1,6 @@
 # Watchpoint
 
-Watchpoint helps you **write, review and maintain automated Playwright tests**. Step through a test in a live browser, see what each assertion checked, then run the same test unattended. When the app changes, return to the step that needs attention.
+Watchpoint gives you a human view of **AI-written Playwright tests**. Step through a test in a live browser and decide whether it checks what you intended before you run it unattended. When the app changes, return to the step that needs attention.
 
 Suppose an author publishes a draft. A passing test says the reader received the right text. Seeing the author and reader side by side might also reveal that the reader has no title. Leave a note at that checkpoint, agree on the expected behavior, then add an assertion so the next run checks the title too.
 
