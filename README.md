@@ -88,15 +88,17 @@ Start with the behavior a person wants to verify. Write a readable walkthrough i
 > **When** the author publishes the draft.
 > **Then** the reader sees the author's text without refreshing.
 
-Keep the text in the host's behavior document. Bind stable step IDs to Playwright actions and hard assertions. Load the wording from that document so the live activity and report use the same language. Use the same bindings for headless runs. Watchpoint accepts text and never executes instructions from Markdown.
+Keep one behavior file per distinct journey in the host project. The same journey can be exercised by multiple fixtures. Pin a reviewed revision for the preconditions and each step in test code. Check these before setup, reporting the affected file, line and step ID if the wording changes. Keep the ID stable across edits so reviewers can return to earlier findings. Review the implementation before accepting a new revision. Bind stable step IDs to Playwright actions and hard assertions. Load the wording from that document so the live activity and report use the same language. Use the same bindings for headless runs. Watchpoint accepts text and never executes instructions from Markdown.
 
 ```js
 await stop.progress('reader', scenario.given, { record: true })
-await stop.progress('author', step.when, { record: true })
+await stop.progress('author', step.when, { record: true, source: step.ref })
 await publishDraft()
 await expect(readerArticle).toHaveText(draftText)
 await stop({ id: step.id, title: step.title, checks: ['✓ ' + step.then], next: nextTitle })
 ```
+
+The optional source reference, such as `tests/publish.behavior.md:8`, appears in the saved review. Keep the live wording free of file paths. The host owns revision checks and maps step IDs to real code. The adapter displays what the host reports.
 
 A recorded action says what is being attempted. Show the checked outcome only after verifying it. Keep unverified visual expectations under `lookFor` or use a required handoff. When wording changes, review the corresponding assertion. Matching IDs cannot verify the meaning of prose.
 

@@ -433,10 +433,14 @@ async function review(
         handoff: true,
       })
     }
-    stop.progress = (role, text, { record = false } = {}) => {
+    stop.progress = (role, text, { record = false, source } = {}) => {
       const title = describe(role, text)
       const show = () => send('progress', { title, checks: [], next: '' })
-      return record ? log.append('\n' + title + '\n').then(show) : show()
+      if (!record) return show()
+      if (source !== undefined && !/^[\w./-]+\.behavior\.md:[1-9]\d*$/.test(source))
+        throw Error('Invalid behavior reference')
+      const ref = source ? ' · `' + source + '`' : ''
+      return log.append('\n' + title + ref + '\n').then(show)
     }
     stop.skipped = (role, text) => pending.push('SKIP ' + describe(role, text))
     stop.expect = assertions(expect, describe, pending)

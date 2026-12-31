@@ -135,7 +135,10 @@ test(
     const options = await fixture(t)
     options.expect = require(playwright).expect
     await review(options, async (_, stop) => {
-      await stop.progress('author', 'Checking revision', { record: true })
+      await stop.progress('author', 'Checking revision', {
+        record: true,
+        source: 'tests/editor.behavior.md:12',
+      })
       const expect = stop.forRole('author')
       expect({ revision: 1 }, 'Revision').toEqual({ revision: 1 })
       expect(false, 'Published').not.toBe(true)
@@ -150,6 +153,7 @@ test(
       'utf8',
     )
     assert.match(report, /Retry 1/)
+    assert.match(report, /tests\/editor\.behavior\.md:12/)
     assert.match(report, /author — Checking revision[\s\S]*## view/)
     assert.match(report, /PASS author — Revision.*observed unavailable/)
     assert.match(
