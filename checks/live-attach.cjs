@@ -18,7 +18,7 @@ async function main() {
         let viewer
         await review({
           chromium: playwright.chromium, browser, attach: true, live: true,
-          browserRevision: 'mobile-v1', viewerHeadless: true, testInfo,
+          viewerHeadless: true, testInfo,
           output: 'evidence', onViewer(view) { viewer = view },
         }, async (_, stop) => {
           expect(stop.browser).toBe(browser)

@@ -4,7 +4,7 @@ const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const { walkthrough, liveIdentity } = require('./approvals.cjs')
+const { walkthrough } = require('./approvals.cjs')
 const { browserTarget } = require('./browser.cjs')
 
 const reserved = new Set(['watchpoint.approve', 'watchpoint.plan', 'watchpoint.final'])
@@ -33,7 +33,6 @@ async function review(
     output,
     live = true,
     browser,
-    browserRevision,
     attach = false,
     contextOptions = {},
     viewerHeadless = false,
@@ -116,12 +115,8 @@ async function review(
     !previous
       ? walkthrough(
           JSON.parse(process.env.WP_REVIEW_SESSION),
-          JSON.stringify([
-            scenario, variant, ids, names,
-            'live', liveIdentity(ids, {
-              browser, attach, browserRevision, contextOptions, browserName: selection.name,
-            }),
-          ]),
+          JSON.stringify([scenario, variant]),
+          outline,
         )
       : null
   const assisted = process.env.WP_ASSISTED === '1'
@@ -195,7 +190,10 @@ async function review(
         assisted: (canRequest && assisted) || undefined,
         previous, type, sequence, occurrence, id, title, checks, next,
       }
-      const result = await session.send(event, choices, log.draft)
+      const result = await session.send(event, choices, log.draft).catch(error => {
+        approval?.interrupted()
+        throw error
+      })
       if ((type === 'progress' || type === 'running') && result.type === 'ack')
         return type === 'running' ? { selected: [], note: '' } : undefined
       if (!choices.includes(result.type) || !Array.isArray(result.selected)) throw Error('Unsupported review decision')
@@ -269,6 +267,8 @@ async function review(
       checks = [...pending.splice(0), ...checks]
       if (lookFor) checks.push('Look for — ' + lookFor)
       if (checks.some((check) => /^(FAIL|SKIP) /.test(check))) incomplete = true
+      if (failure === 'failure' || failure === 'recovery' || checks.some(check => /^FAIL /.test(check)))
+        approval?.failed()
       const type =
         (failure !== 'final' && failure) ||
         (handoff
@@ -559,7 +559,10 @@ async function review(
         'approval',
       )
     }
-    await session.check()
+    await session.check().catch(error => {
+      approval?.interrupted()
+      throw error
+    })
   } catch (error) {
     failed = true
     throw error

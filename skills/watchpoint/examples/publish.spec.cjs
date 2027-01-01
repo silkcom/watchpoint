@@ -43,7 +43,7 @@ async function live({ playwright, browser, page }, testInfo) {
   console.log('Evidence directory', output)
   const result = await review({
     playwright, expect, testInfo, output,
-    browser, attach: true, browserRevision: 'publish-fixture-v1',
+    browser, attach: true,
     scenario: 'publish', variant: 'draft', roles: ['author'],
     outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
   }, (_, stop) => {

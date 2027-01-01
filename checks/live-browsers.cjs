@@ -14,7 +14,7 @@ const labels = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit', chr
 
 async function managed(root, name) {
   const output = path.join(root, name)
-  const approval = begin(path.join(root, 'reviews'), 'same-key', __filename, false)
+  const approval = begin(path.join(root, 'reviews'), 'tabs.' + name, __filename, false)
   process.env.WP_REVIEW_SESSION = approval.session
   let view, timeout, decision
   try {
@@ -58,7 +58,7 @@ async function managed(root, name) {
       await view.locator('[data-id=p3] canvas').click()
       await touch.waitForFunction(() => window.touched, null, { timeout: 3000 })
       await touch.close()
-      // Isolated test approval only. Changing engines must bring back the prompt.
+      // Isolated test approval only. Each key starts with a fresh review.
       decision = button('Approve').catch(async error => {
         await view.close().catch(() => {})
         return error

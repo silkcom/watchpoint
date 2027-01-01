@@ -10,7 +10,7 @@ The browser check passed with Playwright 1.66.1 on macOS using Chromium
 161.0.8219.4, Firefox 162.0.1, WebKit 27.2 and installed Google Chrome
 159.0.8154.113. Each ran separately with the same Chromium viewer. The check
 covers fresh frames, keyboard and pointer input, a native touch tap, popup
-capture and closure, browser-specific approvals, attachment to a real worker
+capture and closure, approvals with separate keys, attachment to a real worker
 and passive observation. It also checks that a mismatched fixture is rejected.
 
 From the host project, install the Playwright engines and run the check.
@@ -66,7 +66,7 @@ tracked rerun. All three executed the same browser assertions.
 | tabs, gallery | Participant naming, popup and programmatic pages, focus, resizing, closure, crash handling and isolation |
 | surface, mobile | Fresh frames, scaled pointer input, typing, shortcuts, scrolling, touch taps and swipes, device geometry and peer interaction during a JavaScript pause |
 | review, evidence | Handoffs, pause, interruption, failure inspection, draft updates, replay, selective capture and warnings for closed pages |
-| revisions | Configuration changes trigger review and sensitive settings require a [declared revision](live-revisions.md) |
+| revisions | Browser settings preserve approval, changed expectations trigger [review](live-revisions.md) and credential values stay out of receipts |
 
 ## Limits
 

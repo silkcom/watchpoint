@@ -9,8 +9,8 @@ Update the CLI and the host’s installed adapter together. If a project pins an
 - Select one browser per run. Match `--browser` to the Playwright project. Chromium is the default. Firefox, WebKit and installed Chrome are supported. The viewer itself requires Chromium.
 - Use `WP_LIVE=1` for interactive reviews and `WP_BROWSER` for the selected target. The CLI still sets `WP_DESKTOP=live` for older integrations. Remove old `WP_VERIFY` and `WP_ZOOM` settings. Display scaling follows the window size.
 - Drop the `desktop` and `profile` options and any profile cleanup. Supply a fresh `output` path for evidence. Playwright manages browser contexts.
-- Keep the same actions and assertions. Attach existing fixtures with `browser, attach: true, testInfo` and a nonsecret [browser revision](live-revisions.md), or let Watchpoint create role contexts. Remove code that launches the old app or relies on its role URL fragments.
-- Existing gallery approvals retain their identity. An old embedded approval cannot approve a gallery run. Review the migrated variant once and use separate keys for each browser. Keep older evidence directories intact for replay. Live captures use page IDs, so read filenames from `replay.json`.
+- Keep the same actions and assertions. Attach existing fixtures with `browser, attach: true, testInfo`, or let Watchpoint create role contexts. Remove code that launches the old app or relies on its role URL fragments.
+- Existing gallery approvals retain their identity. An old embedded approval cannot approve a gallery run. Review the migrated variant once. Keep the existing key for the same test across app builds. See [approval rules](live-revisions.md). Keep older evidence directories intact for replay. Live captures use page IDs, so read filenames from `replay.json`.
 
 ## Try it
 

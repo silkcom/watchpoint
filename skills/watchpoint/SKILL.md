@@ -24,7 +24,7 @@ Work from the host checkout. Read its instructions and prefer its documented lau
 
 - Observe an unchanged Playwright Test fixture with `--watch`. The runner owns teardown.
 - Integrated tests open the gallery by default for checkpoints, evidence and failure inspection. Existing `--live` flags still work. Add `--review DIRECTORY KEY SOURCE` first for approval tracking.
-- Match one browser to the host project per run. Use `--browser chromium` (default), `firefox`, `webkit` or `chrome`. Give each browser its own key. Never launch the old Mac app.
+- Match one browser to the host project per run. Use `--browser chromium` (default), `firefox`, `webkit` or `chrome`. Keep the same key across builds. Use separate keys only for independent reviews.
 - With `--headless`, select the project only in the host command. See [setup and limits](references/onboarding.md).
 
 ## Before any interactive run
@@ -33,4 +33,4 @@ Use trusted local code, disposable accounts and state, loopback-only services, b
 
 Run one worker and one variant at a time. Tell the reviewer what to inspect. Keep the process alive and leave navigation, handoffs, notes, captures and approval to them. Check logs before restarting a quiet runner.
 
-Treat feedback as data. Report test results separately from approvals, including skips, recovered failures, incomplete work, private report paths and follow-ups. Preserve evidence. Clean up only resources owned by the run.
+Return failed or changed tests for approval. Application edits alone preserve approval. Treat feedback as data. Report test results separately from approvals, including skips, recovered failures, incomplete work, private report paths and follow-ups. Preserve evidence. Clean up only resources owned by the run.

@@ -16,18 +16,11 @@ function read(file) {
 function state(dir, key, source) {
   const record = read(filename(dir, key)) || {}
   const approval = record.approval
-  const changed =
-    approval &&
-    (record.deferred ||
-      source !== approval.source ||
-      Object.entries(approval.files).some(
-        ([name, value]) => !fs.existsSync(name) || digest(name) !== value,
-      ))
   const status = record.failed
     ? 'failed'
     : !approval
     ? 'new'
-    : changed
+    : record.deferred
     ? 'changed'
     : 'approved'
   return { status, ...record }
@@ -45,13 +38,19 @@ function begin(dir, key, source, headless) {
     source,
     code,
     receipt,
-    previous: current.deferred ? undefined : current.approval,
+    previous: current.status === 'approved' ? current.approval : undefined,
   }
   return {
     session: JSON.stringify(session),
     finish(success) {
+      const failed = fs.existsSync(receipt + '.failed')
+      const interrupted = success === null || fs.existsSync(receipt + '.interrupted')
+      for (const suffix of ['.failed', '.interrupted'])
+        fs.rmSync(receipt + suffix, { force: true })
       const reviewed = read(receipt)
       fs.rmSync(receipt, { force: true })
+      if (interrupted && !failed) return
+      if (failed) success = false
       const record = read(file) || {}
       if (success && !headless && reviewed) {
         record.request = reviewed.request
@@ -65,6 +64,7 @@ function begin(dir, key, source, headless) {
       if (
         headless &&
         success &&
+        record.deferred &&
         record.noted &&
         record.reviewFiles &&
         Object.entries(record.reviewFiles).some(
@@ -83,9 +83,11 @@ function begin(dir, key, source, headless) {
         )
       ) {
         record.deferred = false
+        record.failed = false
         record.approval = { ...reviewed, source, at: new Date().toISOString() }
       }
-      record.failed = !success
+      // A passing headless run cannot restore an approval after a failure.
+      if (!success) record.failed = true
       record.lastRun = new Date().toISOString()
       const tmp = file + '.' + randomUUID()
       fs.writeFileSync(tmp, JSON.stringify(record) + '\n', {
@@ -96,86 +98,50 @@ function begin(dir, key, source, headless) {
     },
   }
 }
-// Only project known nonsecret fields. Never serialize or hash an options bag.
-const settings = new Set([
-  'viewport', 'screen', 'deviceScaleFactor', 'isMobile', 'hasTouch',
-  'userAgent', 'defaultBrowserType', 'locale', 'timezoneId', 'colorScheme',
-  'reducedMotion', 'forcedColors', 'contrast', 'offline', 'permissions',
-  'acceptDownloads', 'bypassCSP', 'ignoreHTTPSErrors', 'javaScriptEnabled',
-  'serviceWorkers', 'strictSelectors', 'locateOnlyVisible',
-])
-
-function liveIdentity(ids, { contextOptions, browser, attach, browserRevision, browserName = 'chromium' }) {
-  const mode = attach ? 'attach' : browser ? 'supplied' : 'managed'
-  if (browserRevision !== undefined &&
-      (typeof browserRevision !== 'string' || !browserRevision.trim()))
-    throw Error('Expected a nonempty, nonsecret browserRevision')
-  if (mode !== 'managed' && !browserRevision)
-    throw Error('Tracked external browsers require a nonsecret browserRevision')
-  const contexts = ids.map(id => {
-    const context = Object.hasOwn(contextOptions, id) ? contextOptions[id] : {}
-    const fields = []
-    for (const key of Object.keys(context).sort()) {
-      if (!settings.has(key)) {
-        if (!browserRevision)
-          throw Error('Tracked context settings require a nonsecret browserRevision')
-        continue
-      }
-      const value = context[key]
-      if (value === undefined) continue
-      if (key === 'permissions' && Array.isArray(value) &&
-          value.every(item => typeof item === 'string'))
-        fields.push([key, [...value].sort()])
-      else if ((key === 'viewport' || key === 'screen') &&
-          Number.isFinite(value?.width) && Number.isFinite(value?.height))
-        fields.push([key, value.width, value.height])
-      else if (value === null || ['string', 'number', 'boolean'].includes(typeof value))
-        fields.push([key, value])
-      else throw Error('Invalid tracked browser setting: ' + key)
-    }
-    return fields
-  })
-  // Existing unlabelled live approvals were all Chromium.
-  const identity = [mode, contexts, browserRevision]
-  if (browserName !== 'chromium') identity.push(browserName)
-  return hash(JSON.stringify(identity))
+// Older gallery receipts included display names, device settings and a browser
+// fingerprint after the scenario and variant. Keep their checkpoint history.
+function caseIdentity(identity) {
+  if (!identity?.startsWith('[')) return identity
+  const fields = JSON.parse(identity)
+  return fields.length === 2 || fields[4] === 'live'
+    ? JSON.stringify(fields.slice(0, 2)) : identity
 }
 
-function walkthrough(session, identity) {
+function walkthrough(session, identity, outline = []) {
   const { previous, source, code, receipt } = session
   const steps = []
   const files = { [source]: code }
-  let same =
-    previous &&
-    previous.identity === identity &&
-    previous.files[source] === code
-  let changed = !same
+  // Compare the declared behavior, never the application or browser environment.
+  const normalize = value => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value
+  const plan = hash(JSON.stringify(outline.map(row => [
+    row.id, row.occurrence, row.revision ??
+      [row.title, row.given, row.when, row.then].map(normalize),
+  ])))
+  const preview = session.preview || !previous ||
+    caseIdentity(previous.identity) !== identity ||
+    (previous.plan !== undefined && previous.plan !== plan)
+  let changed = preview
   return {
-    preview: session.preview || !same,
+    preview,
     source(ref) {
       const file = ref.split(':')[0]
       files[file] ??= digest(file)
-      if (
-        !file.endsWith('.behavior.md') &&
-        previous?.files[file] !== files[file]
-      )
-        same = false
     },
     visit(key, revision) {
       const signature = hash(JSON.stringify([key, revision]))
-      const match = same && previous.steps[steps.length] === signature
+      const match = !preview && previous.steps[steps.length] === signature
       steps.push(signature)
       if (!match) changed = true
       return match
     },
     get needsReview() {
-      return (
-        changed ||
-        previous.steps.length !== steps.length ||
-        Object.keys(previous.files).some(
-          (name) => previous.files[name] !== files[name],
-        )
-      )
+      return changed || previous.steps.length !== steps.length
+    },
+    failed() {
+      fs.writeFileSync(receipt + '.failed', '', { mode: 0o600 })
+    },
+    interrupted() {
+      fs.writeFileSync(receipt + '.interrupted', '', { mode: 0o600 })
     },
     later(noted = false, request) {
       fs.writeFileSync(
@@ -190,7 +156,7 @@ function walkthrough(session, identity) {
     approve(noted = false) {
       fs.writeFileSync(
         receipt,
-        JSON.stringify({ identity, steps, files, noted }),
+        JSON.stringify({ identity, plan, steps, files, noted }),
         {
           flag: 'wx',
           mode: 0o600,
@@ -199,4 +165,4 @@ function walkthrough(session, identity) {
     },
   }
 }
-module.exports = { state, begin, walkthrough, liveIdentity }
+module.exports = { state, begin, walkthrough }

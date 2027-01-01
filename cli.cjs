@@ -95,7 +95,7 @@ child.on('error', () => {
   process.exitCode = 127
 })
 child.on('exit', (code, signal) => {
-  if (review) review.finish(!signal && code === 0)
+  if (review) review.finish(signal ? null : code === 0)
   if (signal) process.kill(process.pid, signal)
   else process.exitCode = code
 })

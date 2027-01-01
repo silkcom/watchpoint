@@ -1,6 +1,6 @@
 # Run and resume reviews
 
-Use the host launcher when available. Otherwise run these commands from the host root. The [example](integration.md) assumes the default Chromium project. For multiple projects, add the same `--project=NAME` to discovery and execution. Match `browser` to the project. Include browser, project, roles and fixture in the stable key.
+Use the host launcher when available. Otherwise run these commands from the host root. The [example](integration.md) assumes the default Chromium project. For multiple projects, add the same `--project=NAME` to discovery and execution. Match `browser` to the project. Use a stable key per test variant. Keep existing keys across app builds.
 
 ```sh
 unset WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
@@ -23,13 +23,13 @@ Repeat the status command after exit. Replace `--live --browser "$browser"` with
 
 ## One session, one command per variant
 
-Use the inventory as the queue. Run the status command for each row before and after review. Keep the same working directory, source spelling, key and private directory across attempts. Record evidence paths separately. On resume, reread each status. The live browser configuration is checked inside `review()`, so a saved approval alone cannot establish a match.
+Use the inventory as the queue. Run the status command for each row before and after review. Keep the same working directory, source spelling, key and private directory across attempts. Record evidence paths separately. On resume, reread each status. After test changes, run tracked review to compare the actual plan and checkpoints. Headless runs record exit status only.
 
 - **Plan feedback** — Read the single note for the whole plan (`watchpoint.plan` in replay). Keep checkpoint feedback separate.
-- **Failed or interrupted** — Stop and inspect `review.md`, `plan-notes.json` and logs. Keep the failure visible.
+- **Failed or interrupted** — Stop and inspect `review.md`, `plan-notes.json` and logs. A failed test requires fresh approval even after a passing rerun. A canceled viewer alone preserves approval.
 - **Deferred** — Check this even for `new`. Map `requested` and `excluded` results to runner skips. Later and Request fixes leave work pending. Collect feedback and continue. Only enable `WP_ASSISTED=1` with a monitored queue that holds `fixNow` until the same case returns. Tell the reviewer when monitoring ends.
 - **New or changed** — Queue a tracked live review. After corrections verify the exact automated case headlessly, then show it again. Check the current revision even if `ready` is true. Human tasks and deferrals without notes can return directly to review.
-- **Approved** — Confirm a fresh acceptance by explicit Approve, a clean completed run, no deferral and a changed `approvedAt`. Existing approvals can auto-advance. Product-only edits may leave them valid. For a fresh recorded audit use a new private review directory for the pass and retain it for subsequent checks. Preserve earlier records.
+- **Approved** — Confirm a fresh acceptance by explicit Approve, a clean completed run, no deferral and a changed `approvedAt`. Existing approvals can auto-advance. Keep approvals across app changes, helper refactors and browser configuration changes. For a fresh recorded audit use a new private review directory for the pass and retain it for subsequent checks. Preserve earlier records.
 
 ## Inspect without changing approval
 

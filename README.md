@@ -38,7 +38,7 @@ node "$WATCHPOINT/cli.cjs" --browser webkit -- node "$WATCHPOINT/examples/pair.c
 node "$WATCHPOINT/cli.cjs" --live --browser firefox -- node "$WATCHPOINT/examples/pair.cjs"
 ```
 
-All four support mouse, keyboard and scrolling. Use Chromium or Chrome for CDP and the three-session demo. Keep separate review keys for each browser. Changing browsers under one key requires a fresh approval. For `--headless`, use the project's own Playwright browser selection after `--`.
+All four support mouse, keyboard and scrolling. Use Chromium or Chrome for CDP and the three-session demo. Keep the same key across browsers unless you want separate approvals. For `--headless`, use the project's own Playwright browser selection after `--`.
 
 Try the [three-session example](examples/sessions.cjs) from the same project. Install the adapter first if using a [staged kit](#stage-a-private-kit).
 
@@ -49,7 +49,7 @@ node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/sessions.cjs"
 
 At the first stop, compare Alex's popup with the separate laptop session. Select the popup checkbox to include it in feedback. Advance to see Jo's phone go offline while both Alex sessions can still reach the local server. Focus scales the view without changing the tested viewport. Click, type, scroll or drag on the phone to interact with the actual pages. Input can change the test outcome.
 
-Use disposable accounts, isolated browser contexts and local services. Block external traffic in the test environment. The viewer shows live page contents. Keep reports and selected screenshots private. Read the [migration guide](docs/live-migration.md) before switching existing reviews and the [browser revision guide](docs/live-revisions.md) before reusing approvals.
+Use disposable accounts, isolated browser contexts and local services. Block external traffic in the test environment. The viewer shows live page contents. Keep reports and selected screenshots private. Read the [migration guide](docs/live-migration.md) before switching existing reviews and the [approval rules](docs/live-revisions.md) before reusing approvals.
 
 ## Four ways to use Watchpoint
 
@@ -119,7 +119,9 @@ The agent reruns the affected suites, checks for missing or skipped cases and qu
 
 Your agreement in chat guides what the agent writes. Choosing **Approve** in a tracked Watchpoint review records your acceptance of that test variant after the command succeeds. Choose **Later** to keep it pending. A passing headless run never grants approval.
 
-On subsequent tracked runs with the same browser and configuration, approved checkpoints advance automatically. Failures and required human tasks still pause playback. For routine unattended testing, the agent runs the same actions and assertions headlessly.
+**An approval stays valid until the test changes or fails.** Updating the application, rebuilding it, changing browser settings or editing another test in the same file leaves the approval in place. A failure puts that tracked case back in the review queue. A passing rerun verifies the fix. The reviewer still needs to approve it again.
+
+On subsequent tracked runs, approved checkpoints advance automatically. Failures and required human tasks still pause playback. For routine unattended testing, the agent runs the same actions and assertions headlessly.
 
 [Try the example](#try-the-publishing-example) · [Agent quick start](#agent-quick-start) · [Integrate a test](#integrate-a-test) · [Track approvals](#review-once-run-automatically) · [Platform support](#platform-support)
 
@@ -308,7 +310,7 @@ For integrated reviews, the CLI sets `WP_LIVE=1` and `WP_BROWSER`. For direct ca
 - **Existing fixtures.** Pass `browser, attach: true, testInfo` and use your fixture's `page` inside the callback. Label its context with `stop.nameContext(page.context(), 'Reader')`. You retain ownership. For Chrome use a project with `use.channel: 'chrome'` or declare `browserChannel: 'chrome'` when supplying your own Chrome browser. See the [Playwright Test example](skills/watchpoint/examples/publish.spec.cjs).
 - **Managed roles.** Pass `roles: ['reader']` and optionally `contextOptions: { reader: { viewport: { width: 390, height: 844 } } }`. Each role gets an independent context. Additional pages and popups appear automatically. Use `stop.browser.newContext()` for additional participants and close any contexts you create.
 
-Keep the failing action inside the callback so the reviewer can inspect the page before teardown. Tracked review requires a nonsecret [browserRevision](docs/live-revisions.md) for externally supplied browsers and opaque settings.
+Keep the failing action inside the callback so the reviewer can inspect the page before teardown. Managed and attached browsers follow the same [approval rules](docs/live-revisions.md).
 
 The CLI runs the command after `--` from the current directory and forwards its exit status. To try the [included fixture](skills/watchpoint/examples/publish.spec.cjs) in a disposable project with the adapter installed, copy both files. The following assumes a single default Chromium project. For named projects, add the same `--project=NAME` to every Playwright command.
 
@@ -381,8 +383,10 @@ Keep the key unique across roles, fixtures and human versus automated variants. 
 
 - Let the reviewer step through the first walkthrough and choose **Approve** or **Later**. Only a clean command exit saves an explicit acceptance. A note alone does not defer approval.
 - Repeat the same command to advance through approved checkpoints automatically. Required handoffs and failures still stop in the gallery. Replace `--live --browser chromium` with `--headless` to record exit status without interactive review. Use separate untracked commands for replay, targeting, continuous playback, automated-only filtering and diagnostic checks.
-- Call `stop.trackSource?.(relativePath)` for additional local test helpers before the first stop. Pass a stable `revision` on each stop for its expected behavior (defaults to title). Use `stop.expected?.(description)` before the action so a failure can explain the expected result. Recorded behavior references are tracked too. Test code changes can require full review. Stable ordered checkpoints can auto-advance when only another step revision changes. Arbitrary unregistered dependencies and product code are outside the fingerprint.
-- For a local inventory call `state(directory, key, source)` from `packages/playwright/approvals.cjs`. The status is new, approved, changed or failed. Check `deferred` and `request` separately. A deferred case without a prior approval still has status `new`. Failure retains the prior acceptance. Keep this private local history separate from run evidence. Run only one writer per key.
+- Give each checkpoint a stable ID and a `revision` for its actions and assertions. Update that revision when what the test checks changes. Its default is the checkpoint title. Never derive it from the app build, a commit ID or an entire shared file.
+- Watchpoint compares the ordered plan and the checkpoints during tracked review. Adding, removing, reordering or revising cases can bring back the approval prompt. A headless command only reports its exit status. Run the [tracked walkthrough](docs/live-revisions.md) after editing a test.
+- Call `stop.trackSource?.(relativePath)` for helpers involved in a requested correction. File changes can flag a deferred correction as ready for review. They never revoke an existing approval. Use `stop.expected?.(description)` to explain the intended outcome on failure.
+- For local inventory call `state(directory, key, source)` from `packages/playwright/approvals.cjs`. The saved status is new, approved, changed or failed. Check `deferred` and `request` separately. Failure preserves the prior acceptance for history and blocks automatic playback until fresh approval. Run only one writer per key.
 
 ### Plan corrections
 
@@ -406,7 +410,7 @@ The CLI runs one command. The host selects variants, starts a fresh attempt for 
 - Enable `WP_ASSISTED=1` only when a live agent monitors the queue and the launcher handles `fixNow`. Hold that request instead of advancing. Watchpoint does not start an agent, wake an idle chat or apply edits.
 - Confirm changes to intended behavior with the reviewer. Preserve the approved outcome when correcting a stale interaction. For an automated correction, rerun the exact key with `--review DIRECTORY KEY SOURCE --headless`. Confirm the test ran and passed. The tracker sees the command exit status and tracked file changes, so check for skipped tests yourself.
 - For required human work, a deferral without notes or a correction outside tracked files, schedule a fresh tracked review directly. These cases may never set the automatic readiness flag.
-- Offer a verified revision for **human review** when the record is ready, still deferred and has no failure. The ready flag can outlast a later edit. Confirm the files still match the version you verified, or rerun the check. Show a held case first. Other corrected cases can rejoin the queue later. Rebuild the pending list to pick up newly added cases and previously approved suites invalidated by edits. A shared helper change can affect several approvals.
+- Offer a verified revision for **human review** after confirming a passing rerun of the deferred case. The ready flag can outlast a later edit. Confirm the files still match the version you verified, or rerun the check. Show a held case first. Other corrected cases can rejoin the queue later. Rebuild the pending list to pick up new, changed and failed tests. Keep unaffected cases approved.
 
 ## Revisit a review
 

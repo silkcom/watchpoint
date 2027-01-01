@@ -53,17 +53,15 @@ async function main(dir) {
   await run(managed(phone), 'Approve')
   await run(managed({ ...phone, viewport: { height: 664, width: 390 } }))
   const wide = managed({ ...phone, viewport: { width: 844, height: 390 } })
-  assert.equal((await run(wide, 'Later')).status, 'changed')
-  await run(wide, 'Approve')
-  await run(wide)
+  assert.equal((await run(wide)).status, 'approved')
 
   const desktop = {
     offline: true, permissions: ['geolocation', 'notifications'],
     locale: 'en-US', timezoneId: 'America/Denver', colorScheme: 'dark',
   }
-  await run(managed(desktop), 'Approve')
+  await run(managed(desktop))
   await run(managed({ ...desktop, permissions: ['notifications', 'geolocation'] }))
-  await run(managed({ ...desktop, offline: false }), 'Approve')
+  await run(managed({ ...desktop, offline: false }))
 
   const opaque = secret => managed({
     storageState: { cookies: [], origins: [{
@@ -72,23 +70,16 @@ async function main(dir) {
     httpCredentials: { username: 'fixture', password: secret },
     extraHTTPHeaders: { Authorization: secret },
   })
-  await assert.rejects(run(opaque('private-example'), 'Approve'), /browserRevision/)
-  const settings = { ...opaque('private-example'), browserRevision: 'signed-in-v1' }
-  const record = await run(settings, 'Approve')
+  const record = await run(opaque('private-example'))
   assert.doesNotMatch(JSON.stringify(record), /private-example/)
-  await run({ ...settings, ...opaque('rotated-secret') })
-  await run({ ...settings, browserRevision: 'signed-in-v2' }, 'Approve')
-  await assert.rejects(run({ ...settings, browserRevision: '  ' }, 'Approve'), /browserRevision/)
-  await assert.rejects(run(managed({ unknownSetting: true }), 'Approve'), /browserRevision/)
-
+  await run({ ...opaque('rotated-secret'), browserRevision: 'signed-in-v2' })
+  step.then = 'The cart total includes tax'
+  assert.equal((await run(managed(desktop), 'Later')).status, 'changed')
+  await run(managed(desktop), 'Approve')
   const browser = await chromium.launch({ args: ['--use-mock-keychain'] })
   try {
-    await assert.rejects(run({ browser }, 'Approve'), /browserRevision/)
-    await assert.rejects(run({ browser, attach: true }, 'Approve'), /browserRevision/)
-    const supplied = { browser, browserRevision: 'browser-v1' }
-    await run(supplied, 'Approve')
-    await run(supplied)
-    await run({ ...supplied, attach: true }, 'Approve')
+    await run({ browser })
+    await run({ browser, attach: true })
   } finally {
     await browser.close()
   }

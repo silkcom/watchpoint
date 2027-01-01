@@ -1,48 +1,37 @@
-# Browser changes and tracked review
+# When a test needs another review
 
-Watchpoint compares the live browser configuration with the last approval when
-`review()` starts. A mismatch brings back the plan (when declared) and stops
-at checkpoints again. Choose **Approve** to accept the change after a successful
-run. **Later** keeps the scenario in review. Approvals from the old Mac app require
-a fresh gallery review. Switching between managed, supplied and attached browsers also
-triggers review.
+Keep the same review directory and key for a test variant. A new key starts a new approval history. Reuse an existing key across builds. Choose separate keys for browsers only when you want independent reviews.
 
-The selected browser is part of the approval. Use separate keys such as
-`publish.draft.firefox` and `publish.draft.webkit` to retain each approval.
-Reusing a key for a different browser triggers another review and approval
-replaces the previous record. Existing Chromium approvals retain their identity.
+| What happened | What Watchpoint does |
+| --- | --- |
+| The app changed, a helper was refactored or a neighboring test was edited | Keeps the approval |
+| Browser, device, login state, network or display settings changed | Keeps the approval |
+| A test step was added, removed, reordered or revised | Requests review during the next tracked walkthrough |
+| A tracked test failed | Stops automatic approval for that key until the reviewer approves a clean run |
+| The reviewer closed the viewer or canceled the command | Keeps the previous approval unless a test already failed |
+| The reviewer chose Later or requested fixes | Leaves the decision pending |
 
-For managed roles, Watchpoint compares the declared device preset fields
-(viewport, screen, scale, mobile mode, touch, user agent and default browser
-type), locale, time zone, color scheme, contrast, reduced motion, forced colors,
-offline mode, permissions, download policy, CSP bypass, HTTPS error handling,
-JavaScript, service workers, strict selectors and visible-only locator settings.
-Use plain options with nonsecret values for these fields.
+## Describe the test
 
-## When to set browserRevision
-
-Tracked live review requires a nonempty `browserRevision` when you supply a
-browser, use `attach: true`, or declare options outside the list above. Examples
-include storage state, HTTP credentials, extra headers, proxy settings, base URLs
-and geolocation. Watchpoint leaves these values out of the approval comparison,
-including their hashes.
+Use one stable scenario and variant per key. Pass the complete ordered outline to `review()`. Watchpoint compares each step’s ID, occurrence and revision. When the outline omits a revision, it compares the title and Given, When and Then text with whitespace normalized. At runtime each checkpoint uses its ID, occurrence and revision, defaulting to its title.
 
 ```js
-await review({
-  ...options,
-  live: true,
-  roles: ['Reader'],
-  contextOptions: { Reader: { storageState: process.env.READER_STATE } },
-  browserRevision: 'reader-permissions-v2',
-}, journey)
+const step = {
+  id: 'draft-hidden',
+  title: 'Reader cannot open a draft',
+  then: 'The reader sees Unpublished',
+  revision: 'draft-visibility-v2',
+}
+await review({ ...options, outline: [step] }, async ({ reader }, stop) => {
+  await expect(reader.getByRole('status')).toHaveText('Unpublished')
+  await stop({ ...step, next: 'Publish the draft' })
+})
 ```
 
-Use a nonsecret version label. Bump it when the account's privileges or other
-behavior changes. Rotating a token alone can keep the same label. Never put a
-credential, raw session data or a digest of either in the label.
+Change the revision when the test’s actions or assertions change, including logic inside helpers. Watchpoint cannot infer a new assertion from a code edit alone. Keep application versions, timestamps, browser settings and credentials out of revisions. If the device itself is the subject of a test, include that expectation in the test plan. Older `browserRevision` options are ignored.
 
-Also set and update the label for changes made after review starts, such as
-creating extra contexts, changing routes or clocks, or loading a different
-fixture. Watchpoint cannot infer those changes before playback. A pre-run
-status check only sees the saved approval and tracked files. The live
-configuration comparison happens inside the run.
+## Verify a fix
+
+Use a tracked command for one exact variant with retries disabled. A tracked headless run sees the command exit status, so a nonzero exit counts as a failure even if setup caused it. Run builds and unrelated checks separately. A passing headless run cannot reinstate an approval. Run the same key in tracked review and let the reviewer decide.
+
+The status command shows the last saved decision. It cannot evaluate a new plan until the adapter runs. Source files still help detect edits during an active review and signal when deferred fixes are ready. They do not invalidate existing approvals.
