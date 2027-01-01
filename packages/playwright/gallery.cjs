@@ -217,6 +217,9 @@ async function connect(browser, viewer, view) {
       }
       records.set(id, record)
       streams.set(id, stream)
+      // A test can crash its page before screencast startup has finished.
+      const onCrash = () => stream.fail(Error('Surface page crashed'))
+      page.once('crash', onCrash)
       try {
         await view.evaluate(data => window.galleryUI.add(data), {
           id,
@@ -225,7 +228,7 @@ async function connect(browser, viewer, view) {
           number,
           fresh: !attaching,
         })
-        if (page.isClosed() || closing) return
+        if (page.isClosed() || closing || stream.error) return
         stream.stop = await streamSurface(
           page,
           async frame => {
@@ -240,9 +243,11 @@ async function connect(browser, viewer, view) {
           },
           stream.fail,
         )
-        if (closing) await stream.stop()
+        if (closing || stream.error) await stream.stop()
       } catch (error) {
         stream.fail(error)
+      } finally {
+        page.off('crash', onCrash)
       }
     },
     onRename({ id, name }) {
@@ -262,7 +267,7 @@ async function connect(browser, viewer, view) {
     get framesShown() {
       return framesShown
     },
-    async ready({ flushInput = false } = {}) {
+    async ready({ flushInput = false, allowUnavailable = false } = {}) {
       // A reviewer can click Finished while earlier keystrokes are still in flight.
       // Snapshot only input submitted before the decision. Closed pages drop out.
       const pending = new Set()
@@ -279,7 +284,10 @@ async function connect(browser, viewer, view) {
         let waiting
         for (const stream of streams.values()) {
           if (stream.page.isClosed()) continue
-          if (stream.error) throw stream.error
+          if (stream.error) {
+            if (allowUnavailable) continue
+            throw stream.error
+          }
           if (!stream.shown || pending.has(stream)) waiting = stream
         }
         if (!waiting) return
@@ -288,6 +296,7 @@ async function connect(browser, viewer, view) {
             ? 'Timed out forwarding reviewer input'
             : 'Timed out waiting for a live frame')
           waiting.fail(error)
+          if (allowUnavailable) continue
           throw error
         }
         await new Promise(resolve => setTimeout(resolve, 20))

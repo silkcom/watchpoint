@@ -56,6 +56,10 @@ tracked rerun. All three executed the same browser assertions.
   tested visible pages. The checks verify JavaScript pause and resume via
   CDP. Full lifecycle suspension, network suspension and background discard
   remain unverified.
+- Declare both viewport and screen when asserting orientation. On Playwright
+  1.66.1 the iPhone 13 landscape preset kept a 750 × 342 CSS viewport and
+  390 × 844 screen with `portrait-primary`. An explicit 844 × 390 screen
+  produced `landscape-primary`. Both persisted after viewer resize and tap.
 - Mobile coverage uses Chromium emulation and single-touch gestures. Physical
   phones, multitouch, Firefox and WebKit are outside this verification.
 - Passive `--watch` uses a locally launched Chromium browser with Playwright

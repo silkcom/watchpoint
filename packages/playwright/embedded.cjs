@@ -5,6 +5,21 @@ const path = require('node:path')
 const { createInterface } = require('node:readline')
 const { setTimeout: delay } = require('node:timers/promises')
 
+// Page.screenshot adds a CSS-pixel clip which pads zoomed CEF panes in black.
+async function capturePane(page) {
+  if (!page || page.isClosed?.()) throw Error('Closed page')
+  const session = await page.context().newCDPSession(page)
+  try {
+    const { data } = await session.send('Page.captureScreenshot', {
+      format: 'png',
+      fromSurface: true,
+    })
+    return Buffer.from(data, 'base64')
+  } finally {
+    await session.detach()
+  }
+}
+
 async function openPort() {
   const listener = net.createServer()
   listener.listen(0, '127.0.0.1')
@@ -60,7 +75,14 @@ async function openEmbedded({ desktop, chromium, profile, names, planNotes, init
       pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
       if (!pages[role]) throw Error('Missing ' + role + ' pane')
     }
-    return { pages, send, check, close }
+    function captures(selected) {
+      if (selected.some(i => !Number.isInteger(i) || i < 0 || i >= identity.pages.length))
+        throw Error('Unsupported capture selection')
+      return identity.pages
+        .filter((_, index) => selected.includes(index))
+        .map(role => ({ role, capture: () => capturePane(pages[role]) }))
+    }
+    return { pages, send, check, close, captures }
   } catch (error) {
     await close(true)
     throw error

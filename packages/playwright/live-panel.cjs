@@ -81,7 +81,7 @@ function installPanel() {
     }
     if (event.outline) {
       outline(detail, event.outline, update)
-    } else {
+    } else if (event.type !== 'approval') {
       feedback = add(actions, 'textarea')
       feedback.placeholder = 'Add feedback…'
       feedback.setAttribute('aria-label', 'Feedback')
@@ -97,7 +97,7 @@ function installPanel() {
         }
       }
     })
-    if (!event.outline) {
+    if (feedback) {
       closures.observe(gallery, { childList: true })
       document.body.classList.add('review')
       add(actions, 'p', 'Check pages above to include screenshots.', 'next')
