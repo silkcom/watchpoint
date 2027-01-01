@@ -1,4 +1,4 @@
-// Run through the CLI with WP_VERIFY=1 from a trusted Playwright project.
+// Run directly with WP_VERIFY=1 from a trusted Playwright project.
 const assert = require('node:assert/strict')
 const fs = require('node:fs/promises')
 const os = require('node:os')
@@ -16,6 +16,8 @@ async function verify() {
     await review(
       {
         chromium,
+        desktop: path.resolve(__dirname, '../probe/build/Watchpoint.app/Contents/MacOS/Watchpoint'),
+        live: false,
         output,
         profile: path.join(dir, 'profile'),
         roles: [

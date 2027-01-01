@@ -33,8 +33,9 @@ async function review(
     expect,
     output,
     profile,
-    desktop = process.env.WP_DESKTOP,
-    live = process.env.WP_LIVE === '1',
+    desktop,
+    live = process.env.WP_LIVE === '1' ||
+      (desktop === undefined && process.env.WP_HEADLESS !== '1'),
     browser,
     browserRevision,
     attach = false,
@@ -169,7 +170,9 @@ async function review(
   const session = live
     ? await require('./live.cjs').openLive({
         chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
-        ids, names, planNotes, initial, previous,
+        ids, names, planNotes, previous,
+        outline: outline.map(({ id, occurrence, title, given, when, then }) =>
+          ({ key: checkpointKey({ id, occurrence }), title, given, when, then })),
       })
     : await openEmbedded({
         desktop, chromium, profile, names, planNotes, initial, planFile, previous, identity,

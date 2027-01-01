@@ -3,13 +3,15 @@ set -euo pipefail
 umask 077
 export COPYFILE_DISABLE=1
 cd "$(dirname "$0")"
-embedded=1
-if [[ ${1:-} == --live-only ]]; then
-    embedded=0
+embedded=0
+if [[ ${1:-} == --with-probe ]]; then
+    embedded=1
+    shift
+elif [[ ${1:-} == --live-only ]]; then
     shift
 fi
 if [[ $# != 1 || $1 != /* ]]; then
-    echo "Usage: ./stage.sh [--live-only] /absolute/new-directory" >&2
+    echo "Usage: ./stage.sh [--with-probe] /absolute/new-directory" >&2
     exit 2
 fi
 out=$1
@@ -32,7 +34,7 @@ fi
 mkdir "$out/package"
 cp LICENSE README.md cli.cjs "$out/"
 mkdir -p "$out/docs/images"
-cp docs/live-{migration,revisions,verification}.md "$out/docs/"
+cp docs/embedded-probe.md docs/live-{migration,revisions,verification}.md "$out/docs/"
 cp docs/images/{watchpoint-review,live-sessions}.png "$out/docs/images/"
 mkdir -p "$out/packages/playwright"
 cp packages/playwright/{approvals,browser,watch,observe,gallery,surface}.cjs "$out/packages/playwright/"

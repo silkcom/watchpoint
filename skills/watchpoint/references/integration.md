@@ -11,7 +11,7 @@ node "$WATCHPOINT/cli.cjs" --headless -- npx --no-install playwright test tests/
 ## Adapt an existing test
 
 1. Keep one behavior file per workflow. Give each step a stable ID and pin its reviewed wording separately. The sample pins the SHA-256 of one trimmed block with LF line endings. For multiple steps check IDs, order and revisions before setup. On drift, report file, line and ID. Review the changed behavior and corresponding assertions before updating the pin. Never auto-accept current text.
-2. Share one journey for actions and assertions. Run it directly without `WP_DESKTOP`. With `WP_LIVE=1`, keep failures inside the `review()` callback for inspection. Embedded review supplies its own role pages.
+2. Share one journey for actions and assertions. Run it directly without `WP_DESKTOP`. With `WP_LIVE=1`, keep failures inside the `review()` callback for inspection. Treat `WP_DESKTOP` as a marker, never a path.
 3. Pass the full ordered `outline` and helper paths in `sources`. Await `stop.plan?.(rows)` before each group. Read activity text from the file. Record only safe details. Stop after visible changes. Label an outcome verified only after its assertion passes. Put visual questions in `lookFor`.
 4. For human tasks declare `humanRequired: true`, await `stop.handoff(...)`, then assert the result. Check exclusions before setup even when bypassing the adapter. Skip explicitly under `WP_AUTOMATED_ONLY=1`. Otherwise reject unattended human work.
 

@@ -19,7 +19,7 @@ Confirm exactly one test. Save the status before running. One worker alone does 
 node "$WATCHPOINT/cli.cjs" --review "$dir" "$key" "$spec" --live --browser "$browser" -- npx --no-install playwright test "$spec" -g 'publish draft$' --workers=1 --retries=0
 ```
 
-Repeat the status command after exit. Replace `--live --browser "$browser"` with `--headless` for automated verification. Omit both flags for the embedded desktop and use a separate key. Check actual counts and exit status independently.
+Repeat the status command after exit. Replace `--live --browser "$browser"` with `--headless` for automated verification. Existing Mac app approvals require a fresh gallery review. Check actual counts and exit status independently.
 
 ## One session, one command per variant
 
@@ -34,4 +34,4 @@ Use the inventory as the queue. Run the status command for each row before and a
 
 Remove `--review DIRECTORY KEY SOURCE`. Keep `--live --browser "$browser"` and the same host selector. Add `--continuous` for playback or `--target publish draft publish` for the sample checkpoint (scenario, variant, ID). Append an occurrence for repeated IDs.
 
-Notes and selected tab captures belong on the affected checkpoint before Next. A closed selection produces a warning. For replay, set `PRIOR_REVIEW` on the sample command to a trusted canonical evidence directory containing `replay.json`. Other hosts pass `previous` to `review()`. Use fresh output paths. Never combine replay with a target.
+The reviewer can open **Plan & activity** without discarding draft feedback. Notes and selected tab captures belong on the affected checkpoint before Next. A closed selection produces a warning. For replay, set `PRIOR_REVIEW` on the sample command to a trusted canonical evidence directory containing `replay.json`. Other hosts pass `previous` to `review()`. Use fresh output paths. Never combine replay with a target.

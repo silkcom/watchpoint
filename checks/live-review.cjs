@@ -17,11 +17,13 @@ async function main(dir) {
   let view
   await review({
     ...options, humanRequired: true,
+    outline: [{ id: 'order', title: 'Inspect the receipt', then: 'Check the total' }],
     onViewer(page) {
       view = page
       view.setDefaultTimeout(5000)
     },
   }, async ({ Browser }, stop) => {
+    await stop.progress('Browser', 'Opening the purchase')
     await Browser.setContent('<h1>Receipt</h1>')
     await stop.expect('Browser', Browser.locator('h1'), 'Receipt visible').toHaveText('Receipt')
     await Promise.all([
@@ -30,6 +32,15 @@ async function main(dir) {
         await view.getByText(/PASS Browser/).waitFor()
         const feedback = view.getByLabel('Feedback', { exact: true })
         await feedback.fill('First note')
+        await view.getByRole('button', { name: 'Plan & activity' }).click()
+        const history = view.getByRole('region', { name: 'Plan & activity' })
+        await history.getByText('Inspect the receipt').waitFor()
+        await history.getByText(/Check the total/).waitFor()
+        await history.getByText(/Opening the purchase/).waitFor()
+        await history.getByText(/PASS Browser/).waitFor()
+        await view.keyboard.press('Escape')
+        await history.waitFor({ state: 'hidden' })
+        assert.equal(await feedback.inputValue(), 'First note')
         await feedback.fill('Final note')
         await view.getByRole('button', { name: 'Next', exact: true }).click()
       })(),

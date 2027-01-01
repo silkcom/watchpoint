@@ -33,4 +33,4 @@ npm install --save-dev "$WATCHPOINT/packages/playwright"
 npm install --save-dev "$WATCHPOINT/adapter.tgz"
 ```
 
-Only for the embedded viewer on Apple silicon macOS 15+, check for `$WATCHPOINT/probe/build/Watchpoint.app/Contents/MacOS/Watchpoint`. If absent, follow “Build the macOS desktop” in the checkout README. Continue planning and automated checks without the desktop. Document exact launch commands and unsupported cases in the host.
+Update the CLI and installed adapter together. The gallery needs Chromium for its viewer even when testing another browser. If a host still opens a native app, inspect its launcher and pinned kit. Follow `$WATCHPOINT/docs/live-migration.md`.

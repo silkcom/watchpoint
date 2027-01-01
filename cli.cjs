@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 const { spawn } = require('node:child_process')
-const path = require('node:path')
 const input = process.argv.slice(2)
 const { browserTarget } = require('./packages/playwright/browser.cjs')
 const separatorAt = input.indexOf('--')
@@ -31,12 +30,12 @@ const tracking = tracked && input.splice(0, 4).slice(1)
 const filter = input.indexOf('--automated-only')
 const automatedOnly = filter >= 0 && filter < input.indexOf('--')
 if (automatedOnly) input.splice(filter, 1)
-const live = Boolean(selected) || input[0] === '--live'
+const explicitLive = Boolean(selected) || input[0] === '--live'
 if (input[0] === '--live') input.shift()
 const headless = input[0] === '--headless'
 const continuous = input[0] === '--continuous'
-if (live && headless) {
-  console.error('Choose --live or --headless')
+if (explicitLive && headless) {
+  console.error('Use the host browser selection with --headless. Omit --live and --browser.')
   process.exit(2)
 }
 if (headless || continuous) input.shift()
@@ -86,14 +85,10 @@ const child = spawn(command, args, {
     WP_TARGET: target,
     WP_AUTOMATED_ONLY: automatedOnly ? '1' : undefined,
     WP_CONTINUOUS: continuous ? '1' : undefined,
-    WP_BROWSER: live ? selected?.name ?? 'chromium' : undefined,
-    WP_LIVE: live ? '1' : undefined,
-    WP_DESKTOP: live ? 'live' : headless
-      ? undefined
-      : path.resolve(
-          __dirname,
-          'probe/build/Watchpoint.app/Contents/MacOS/Watchpoint',
-        ),
+    WP_BROWSER: headless ? undefined : selected?.name ?? 'chromium',
+    WP_LIVE: headless ? undefined : '1',
+    // Existing integrations use WP_DESKTOP as the interactive/headless switch.
+    WP_DESKTOP: headless ? undefined : 'live',
   },
 })
 child.on('error', () => {

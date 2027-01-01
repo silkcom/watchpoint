@@ -2,7 +2,8 @@ const fs = require('node:fs/promises')
 const { readPreviousImage } = require('./previous.cjs')
 
 // Runs only in the separate Watchpoint viewer. Treat every scenario string as text.
-function installPanel() {
+function installPanel(initial) {
+  const plan = new Map(initial.map(row => [row.key, row]))
   const panel = document.querySelector('#panel')
   function add(parent, tag, text, className) {
     const item = document.createElement(tag)
@@ -20,6 +21,7 @@ function installPanel() {
       for (const field of ['given', 'when', 'then']) {
         if (row[field]) add(step, 'p', field.toUpperCase() + ' · ' + row[field])
       }
+      if (!update) continue
       const note = add(step, 'textarea')
       note.setAttribute('aria-label', 'Plan note for ' + row.title)
       note.placeholder = 'Add a plan note…'
@@ -31,6 +33,39 @@ function installPanel() {
         window.saveReview([...notes])
       }
     }
+  }
+
+  // Keep the current review form mounted while the reviewer looks back.
+  const history = add(document.body, 'section')
+  history.id = 'history'
+  history.popover = 'auto'
+  history.setAttribute('aria-label', 'Plan & activity')
+  const toggle = add(document.querySelector('#brand'), 'button', 'Plan & activity')
+  toggle.id = 'history-toggle'
+  document.querySelector('#status').before(toggle)
+  toggle.popoverTargetElement = history
+  const recent = []
+  let entries
+  function addEntry(event) {
+    const item = add(entries, 'li')
+    add(item, 'strong', event.title)
+    for (const check of event.checks) add(item, 'p', check)
+    entries.prepend(item)
+    if (entries.children.length > 100) entries.lastChild.remove()
+  }
+  history.onbeforetoggle = event => {
+    history.replaceChildren()
+    entries = null
+    if (event.newState === 'closed') return
+    const close = add(history, 'button', 'Close')
+    close.onclick = () => history.hidePopover()
+    if (plan.size) {
+      add(history, 'h2', 'Review plan')
+      outline(history, plan.values())
+    }
+    add(history, 'h2', 'Recent activity')
+    entries = add(history, 'ul')
+    for (const item of recent) addEntry(item)
   }
 
   let pause = false
@@ -48,6 +83,14 @@ function installPanel() {
   }
 
   window.showReview = ({ event, choices, images }) => {
+    if (event.outline) {
+      for (const row of event.outline) plan.set(row.key, row)
+    } else {
+      const entry = { title: event.title, checks: event.checks }
+      recent.push(entry)
+      if (recent.length > 100) recent.shift()
+      if (entries) addEntry(entry)
+    }
     panel.replaceChildren()
     const detail = add(panel, 'div', '', 'detail')
     add(detail, 'small', event.scenario + '  /  ' + event.variant)
@@ -134,8 +177,16 @@ function installPanel() {
   }
 }
 
-async function createPanel({ view, browser, planNotes, previousDirectory }) {
+async function createPanel({ view, browser, planNotes, outline, previousDirectory }) {
   await view.addStyleTag({ content: `
+    #history-toggle, #history button { border:1px solid #454954; border-radius:6px; color:inherit; background:#272a30; font:500 12px system-ui; padding:5px 10px; cursor:pointer }
+    #history-toggle:hover, #history button:hover { background:#353942 }
+    #history { position:fixed; inset:56px 12px auto auto; margin:0; width:min(380px,80vw); max-height:75vh; padding:16px 20px; border:1px solid #454954; background:#1a1c20; border-radius:10px; box-shadow:0 12px 36px #0008; overflow:auto; overflow-wrap:anywhere }
+    #history button { float:right }
+    #history h2 { font-size:15px; color:#91cfff; margin:4px 0 10px }
+    #history ul { list-style:none; margin:0; padding:0 }
+    #history .step, #history li { border-top:1px solid #393d43; padding:10px 0 }
+    #history p { margin:5px 0; line-height:1.4 }
     #panel:not(:empty) { display:flex; flex-wrap:wrap; gap:18px; border-top:1px solid #35383f; background:#1a1c20; padding:16px 20px; max-height:50vh; overflow:auto }
     #panel .detail { flex:2 1 320px; overflow-wrap:anywhere; white-space:pre-wrap }
     #panel figure { margin:10px 0 }
@@ -175,7 +226,7 @@ async function createPanel({ view, browser, planNotes, previousDirectory }) {
     save = save.then(() => write(note))
     save.catch(fail)
   })
-  await view.evaluate(installPanel)
+  await view.evaluate(installPanel, outline)
   view.on('close', interrupt)
   view.on('crash', interrupt)
   browser.on('disconnected', interrupt)

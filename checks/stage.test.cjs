@@ -20,7 +20,7 @@ test(
     for (const name of ['LICENSE.txt', 'CREDITS.html'])
       await fs.writeFile(path.join(dir, name), 'notice')
     const stage = () =>
-      spawnSync('bash', [path.resolve(__dirname, '../stage.sh'), kit], {
+      spawnSync('bash', [path.resolve(__dirname, '../stage.sh'), '--with-probe', kit], {
         env: { ...process.env, CEF_SDK: dir, WATCHPOINT_APP: app },
       })
     assert.equal(stage().status, 0)
@@ -70,7 +70,7 @@ test('stage a live-only kit without an embedded app or SDK', {
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const kit = path.join(dir, 'live')
   const built = spawnSync('bash', [
-    path.resolve(__dirname, '../stage.sh'), '--live-only', kit,
+    path.resolve(__dirname, '../stage.sh'), kit,
   ], { env: { PATH: process.env.PATH }, encoding: 'utf8' })
   assert.equal(built.status, 0, built.stderr)
   for (const file of ['cli.cjs', 'adapter.tgz', 'examples/sessions.cjs', 'skills/watchpoint/SKILL.md'])

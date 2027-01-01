@@ -1,22 +1,25 @@
-# Choosing a Watchpoint review path
+# Moving to one Playwright gallery
 
-Use **one browser engine per run**. Choose Chromium, Firefox, WebKit or installed Google Chrome with `--browser`.
-All participants in that run share the engine and can use different device
-settings, permissions, storage and network conditions. Mixing engines within one gallery
-is outside the design.
+Update the CLI and the host’s installed adapter together. If a project pins an old kit, rebuild with `./stage.sh /absolute/new-directory` and reinstall its `adapter.tgz`. A copied skill cannot update the runtime. A launcher that opens the Mac app directly must switch to `node "$WATCHPOINT/cli.cjs" -- command`.
 
-## What moved
+## Existing commands
 
-Choose a matching Playwright project for the selected browser. The publish example uses Playwright Test's own browser and page for
-`--live`. It attaches the viewer, labels the existing context `author`, and
-leaves fixture teardown to the runner. Ordinary Playwright execution and
-embedded review call the same publish function. The embedded host creates its
-own page. Review the nonsecret `publish-fixture-v1` revision when copying the
-example and [change it](live-revisions.md) when the fixture changes.
+- Plain review, `--review`, `--continuous` and `--target` now open the same gallery. Existing `--live` flags and the old `--live-only` staging flag remain valid.
+- `--watch` observes ordinary Playwright fixtures in the gallery without adding review stops. Use the adapter for failure inspection before teardown. `--headless` runs the ordinary command without a viewer.
+- Select one browser per run. Match `--browser` to the Playwright project. Chromium is the default. Firefox, WebKit and installed Chrome are supported. The viewer itself requires Chromium.
+- Use `WP_DESKTOP` as a truthy interactive marker only. Its value is `live`, never an executable path. Use `WP_LIVE` for live integrations and `WP_BROWSER` for the selected target. Remove old `WP_VERIFY` and `WP_ZOOM` settings. Display scaling follows the window size.
+- Keep the same actions and assertions. Attach existing fixtures with `browser, attach: true, testInfo` and a nonsecret [browser revision](live-revisions.md), or let Watchpoint create role contexts. Remove code that launches the old app or relies on its role URL fragments.
+- Existing gallery approvals retain their identity. An old embedded approval cannot approve a gallery run. Review the migrated variant once and use separate keys for each browser. Keep older evidence directories intact for replay. Live captures use page IDs, so read filenames from `replay.json`.
 
-The author and reader example uses two managed contexts in live mode. The
-author can edit the draft in the viewer during a handoff. Selecting Finished
-waits for queued input on open pages before the journey checks the edited text.
+## Try it
+
+Run from a Playwright host with `WP_ROOT` pointing to the checkout. The second command is an interactive handoff.
+
+```sh
+node "$WP_ROOT/cli.cjs" -- node "$WP_ROOT/examples/pair.cjs"
+node "$WP_ROOT/cli.cjs" -- node "$WP_ROOT/examples/pair.cjs" --human
+node "$WP_ROOT/cli.cjs" --headless -- node "$WP_ROOT/examples/pair.cjs"
+```
 
 ## Reproduce the checks
 
@@ -28,29 +31,7 @@ node "$WP_ROOT/checks/live-migration.cjs"
 ```
 
 The check copies the publish example into a temporary test project. It runs
-ordinary Playwright Test and `--live --continuous`, then checks the fixture's
+ordinary Playwright Test and `--continuous`, then checks the fixture's
 Published status after each run. It also runs the pair journey headlessly and
 simulates a live reviewer typing Second edition and completing the handoff.
 The temporary project owns the reports and no user approval is created.
-
-## Why embedded review stays available
-
-The existing desktop command remains the default on an installed CEF host.
-Add `--live` before the command separator to opt into a live viewer.
-For the pair example in a checkout, these commands select embedded review,
-live review with a manual edit, and automated execution respectively.
-
-```sh
-node "$WP_ROOT/cli.cjs" -- node "$WP_ROOT/examples/pair.cjs"
-node "$WP_ROOT/cli.cjs" --live -- node "$WP_ROOT/examples/pair.cjs" --human
-node "$WP_ROOT/cli.cjs" --headless -- node "$WP_ROOT/examples/pair.cjs"
-```
-
-Keep the embedded route until projects have verified the live path against
-their native desktop workflows, including keyboard shortcuts, interruption
-and recovery, and validated Playwright upgrades. The migration check did
-not run the native CEF app. Chromium's lifecycle freeze command also left
-timers running during verification. Debugger pause covers page scripts only.
-Passive observation cannot keep a failed worker's pages alive after teardown.
-Use in-process review when inspection must precede teardown. Keep approvals
-separate across hosts and review a migrated scenario before trusting playback.

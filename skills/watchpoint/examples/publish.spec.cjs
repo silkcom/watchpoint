@@ -36,16 +36,7 @@ async function automated({ page }) {
   await publish({ author: page }, async () => {}, await readStep())
 }
 
-async function live({ playwright, browserName, browser, page }, testInfo) {
-  return desktop({ playwright, browserName, browser, page }, testInfo)
-}
-
-async function embedded({ playwright, browserName }, testInfo) {
-  return desktop({ playwright, browserName }, testInfo)
-}
-
-async function desktop({ playwright, browserName, browser, page }, testInfo) {
-  if (!page && browserName !== 'chromium') throw Error('Desktop review requires Chromium')
+async function live({ playwright, browser, page }, testInfo) {
   const step = await readStep()
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'review-'))
   const output = path.join(root, 'evidence')
@@ -53,13 +44,13 @@ async function desktop({ playwright, browserName, browser, page }, testInfo) {
   console.log('Evidence directory', output)
   try {
     const result = await review({
-      chromium: playwright.chromium, expect, testInfo, output, profile,
-      ...(page && { browser, attach: true, browserRevision: 'publish-fixture-v1' }),
+      playwright, expect, testInfo, output, profile,
+      browser, attach: true, browserRevision: 'publish-fixture-v1',
       scenario: 'publish', variant: 'draft', roles: ['author'],
       outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
-    }, (pages, stop) => {
-      if (page) stop.nameContext(page.context(), 'author')
-      return publish(page ? { author: page } : pages, stop, step)
+    }, (_, stop) => {
+      stop.nameContext(page.context(), 'author')
+      return publish({ author: page }, stop, step)
     })
     if (result?.requested || result?.excluded)
       test.skip(true, 'Review deferred or excluded')
@@ -68,5 +59,4 @@ async function desktop({ playwright, browserName, browser, page }, testInfo) {
   }
 }
 
-const reviewMode = process.env.WP_LIVE === '1' ? live : embedded
-test('publish draft', process.env.WP_DESKTOP ? reviewMode : automated)
+test('publish draft', process.env.WP_DESKTOP ? live : automated)

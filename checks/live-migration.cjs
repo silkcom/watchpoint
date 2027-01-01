@@ -45,7 +45,6 @@ async function publishFixture(dir) {
     run,
     [
       require.resolve('../cli.cjs'),
-      '--live',
       '--continuous',
       '--',
       process.execPath,

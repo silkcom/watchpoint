@@ -2,7 +2,7 @@ const { openGallery } = require('./gallery.cjs')
 
 async function openLive({
   chromium, playwright, selection, browser: supplied, attach, contextOptions, viewerHeadless, onViewer,
-  ids, names, planNotes, initial, previous,
+  ids, names, planNotes, outline, previous,
 }) {
   if (chromium?.name() !== 'chromium')
     throw Error('The Watchpoint viewer requires Playwright Chromium')
@@ -37,7 +37,7 @@ async function openLive({
   try {
     gallery = await openGallery({ browser, chromium, selection, headless: viewerHeadless })
     panel = await createPanel({
-      browser, view: gallery.view, planNotes, initial, previousDirectory: previous?.directory,
+      browser, view: gallery.view, planNotes, outline, previousDirectory: previous?.directory,
     })
     const pages = {}
     if (!attach) {

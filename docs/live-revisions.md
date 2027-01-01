@@ -3,8 +3,8 @@
 Watchpoint compares the live browser configuration with the last approval when
 `review()` starts. A mismatch brings back the plan (when declared) and stops
 at checkpoints again. Choose **Approve** to accept the change after a successful
-run. **Later** keeps the scenario in review. Embedded desktop and live approvals
-are separate. Switching between managed, supplied and attached browsers also
+run. **Later** keeps the scenario in review. Approvals from the old Mac app require
+a fresh gallery review. Switching between managed, supplied and attached browsers also
 triggers review.
 
 The selected browser is part of the approval. Use separate keys such as
