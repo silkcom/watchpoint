@@ -4,7 +4,7 @@ Watchpoint gives you a human view of **AI-written Playwright tests**. Step throu
 
 You discuss the behavior with your AI coding agent. The agent writes the walkthrough and the Playwright test, runs it and revises it based on your feedback. **You decide what the app should do and whether the test proves it.** Watchpoint shows you the live test and records your review. Keep the conversation in your usual AI chat.
 
-![Watchpoint reviewing Bag of Mapping, with arrows pointing to the review plan, live browser, screenshot option, verified assertion, feedback field and playback controls](docs/images/watchpoint-review.png)
+![Watchpoint reviewing Bag of Mapping, with arrows pointing to the review plan, one or more live browser sessions, screenshot option, verified assertion, feedback field and playback controls](docs/images/watchpoint-review.png)
 
 The desktop prototype currently runs on **Apple silicon Macs with macOS 15 or newer**. Your agent can run the [headless example](#try-the-publishing-example) without building the Mac app.
 
