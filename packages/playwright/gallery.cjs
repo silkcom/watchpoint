@@ -158,6 +158,9 @@ function install(mount) {
 }
 
 async function openGallery({ browser, chromium, headless = false }) {
+  // Older Playwright versions silently ignore the browser context event.
+  if (typeof browser.bind !== 'function')
+    throw Error('Live review needs Playwright with browser.bind (tested on 1.66.1)')
   const viewer = await chromium.launch({
     headless,
     args: ['--use-mock-keychain'],
