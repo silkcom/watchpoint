@@ -36,7 +36,15 @@ async function automated({ page }) {
   await publish({ author: page }, async () => {}, await readStep())
 }
 
-async function desktop({ playwright, browserName }, testInfo) {
+async function live({ playwright, browserName, browser, page }, testInfo) {
+  return desktop({ playwright, browserName, browser, page }, testInfo)
+}
+
+async function embedded({ playwright, browserName }, testInfo) {
+  return desktop({ playwright, browserName }, testInfo)
+}
+
+async function desktop({ playwright, browserName, browser, page }, testInfo) {
   if (browserName !== 'chromium') throw Error('Desktop review requires Chromium')
   const step = await readStep()
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'review-'))
@@ -46,9 +54,13 @@ async function desktop({ playwright, browserName }, testInfo) {
   try {
     const result = await review({
       chromium: playwright.chromium, expect, testInfo, output, profile,
+      ...(page && { browser, attach: true, browserRevision: 'publish-fixture-v1' }),
       scenario: 'publish', variant: 'draft', roles: ['author'],
       outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
-    }, (pages, stop) => publish(pages, stop, step))
+    }, (pages, stop) => {
+      if (page) stop.nameContext(page.context(), 'author')
+      return publish(page ? { author: page } : pages, stop, step)
+    })
     if (result?.requested || result?.excluded)
       test.skip(true, 'Review deferred or excluded')
   } finally {
@@ -56,4 +68,5 @@ async function desktop({ playwright, browserName }, testInfo) {
   }
 }
 
-test('publish draft', process.env.WP_DESKTOP ? desktop : automated)
+const reviewMode = process.env.WP_LIVE === '1' ? live : embedded
+test('publish draft', process.env.WP_DESKTOP ? reviewMode : automated)

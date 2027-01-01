@@ -262,7 +262,16 @@ async function connect(browser, viewer, view) {
     get framesShown() {
       return framesShown
     },
-    async ready() {
+    async ready({ flushInput = false } = {}) {
+      // A reviewer can click Finished while earlier keystrokes are still in flight.
+      // Snapshot only input submitted before the decision. Closed pages drop out.
+      const pending = new Set()
+      if (flushInput) {
+        for (const stream of streams.values()) {
+          pending.add(stream)
+          stream.input.then(() => pending.delete(stream))
+        }
+      }
       const deadline = Date.now() + 8000
       for (;;) {
         if (closing || view.isClosed()) throw Error('Viewer closed')
@@ -271,11 +280,13 @@ async function connect(browser, viewer, view) {
         for (const stream of streams.values()) {
           if (stream.page.isClosed()) continue
           if (stream.error) throw stream.error
-          if (!stream.shown) waiting = stream
+          if (!stream.shown || pending.has(stream)) waiting = stream
         }
         if (!waiting) return
         if (Date.now() >= deadline) {
-          const error = Error('Timed out waiting for a live frame')
+          const error = Error(pending.has(waiting)
+            ? 'Timed out forwarding reviewer input'
+            : 'Timed out waiting for a live frame')
           waiting.fail(error)
           throw error
         }
