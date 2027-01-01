@@ -60,8 +60,14 @@ async function verify() {
     await viewer.keyboard.press('Shift+ArrowLeft')
     await viewer.keyboard.type('Z')
     await viewer.keyboard.insertText('世界')
+    // Native layouts can report keys that are absent on a US keyboard.
+    await viewer.evaluate(() => {
+      for (const key of ['é', 'Globe'])
+        for (const type of ['keydown', 'keyup'])
+          document.activeElement.dispatchEvent(new KeyboardEvent(type, { key }))
+    })
     await target.waitForFunction(
-      () => document.querySelector('input').value === 'abZ世界',
+      () => document.querySelector('input').value === 'abZ世界é',
     )
     await target.evaluate(
       () =>

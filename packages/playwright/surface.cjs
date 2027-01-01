@@ -96,9 +96,17 @@ async function dispatchInput(page, event) {
       await page.mouse.move(x, y)
       return page.mouse.wheel(event.deltaX, event.deltaY)
     case 'keydown':
-      return page.keyboard.down(event.key)
     case 'keyup':
-      return page.keyboard.up(event.key)
+      try {
+        if (type === 'keydown') await page.keyboard.down(event.key)
+        else await page.keyboard.up(event.key)
+      } catch (error) {
+        // Playwright's US key map doesn't cover every physical keyboard.
+        if (!error.message.includes('Unknown key:')) throw error
+        if (type === 'keydown' && [...event.key].length === 1)
+          await page.keyboard.insertText(event.key)
+      }
+      return
     case 'text':
       return page.keyboard.insertText(event.text)
     default:
