@@ -48,15 +48,30 @@ async function streamSurface(page, onFrame, onError) {
 }
 
 const gestures = new WeakMap()
+const taps = new WeakMap()
 
 async function dispatchInput(page, event) {
   const { type, button, x, y } = event
   if (
     type === 'pointerdown' &&
     button === 'left' &&
-    (await page.evaluate(() => navigator.maxTouchPoints > 0))
+    (await page.evaluate(() =>
+      navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches))
   ) {
-    gestures.set(page, await page.context().newCDPSession(page))
+    if (page.context().browser().browserType().name() === 'chromium')
+      gestures.set(page, await page.context().newCDPSession(page))
+    else taps.set(page, { x, y })
+  }
+  // Other engines expose native taps only. Never turn a drag into a tap.
+  const tap = taps.get(page)
+  if (tap && type.startsWith('pointer')) {
+    if (Math.hypot(x - tap.x, y - tap.y) > 8) tap.moved = true
+    if (type === 'pointerup' || type === 'pointercancel') {
+      taps.delete(page)
+      if (type === 'pointerup' && !tap.moved)
+        await page.touchscreen.tap(tap.x, tap.y)
+    }
+    return
   }
   const session = gestures.get(page)
   if (session && type.startsWith('pointer')) {

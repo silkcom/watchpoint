@@ -22,7 +22,7 @@ Work from the host checkout. Read its instructions and prefer its documented lau
 
 ## Choose the viewer
 
-Use `--watch` to observe an ordinary Chromium fixture. Use `--live` with the adapter for checkpoints, feedback and failure inspection. The default interactive launcher still uses the embedded Mac desktop. Check [setup and limits](references/onboarding.md) first.
+Use `--watch` to observe an ordinary Playwright fixture. Use `--live` with the adapter for checkpoints, feedback and failure inspection. Select one browser per run with `--browser chromium|firefox|webkit|chrome`. The default interactive launcher still uses the embedded Mac desktop. Check [setup and limits](references/onboarding.md) first.
 
 ## Before any interactive run
 

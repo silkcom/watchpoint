@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { walkthrough, liveIdentity } = require('./approvals.cjs')
+const { browserTarget } = require('./browser.cjs')
 const { openEmbedded } = require('./embedded.cjs')
 
 const reserved = new Set(['watchpoint.approve', 'watchpoint.plan', 'watchpoint.final'])
@@ -25,7 +26,10 @@ async function review(
     humanRequired = false,
     testInfo,
     onDecision,
-    chromium,
+    playwright,
+    chromium = playwright?.chromium,
+    browserName,
+    browserChannel = testInfo?.project?.use?.channel,
     expect,
     output,
     profile,
@@ -54,8 +58,15 @@ async function review(
     console.error('Excluded human-required scenario', scenario, variant)
     return { excluded: true }
   }
-  if (!live && (attach || browser || Object.keys(contextOptions).length))
+  if (!live && (attach || browser || browserName || Object.keys(contextOptions).length))
     throw Error('Playwright contexts require live review')
+  const selection = live && browserTarget(browserName ?? process.env.WP_BROWSER ??
+    browserChannel ?? browser?.browserType().name())
+  if (live && process.env.WP_BROWSER && selection.name !== process.env.WP_BROWSER)
+    throw Error('Browser selection conflicts with the Watchpoint run')
+  if (live && browser && (browser.browserType().name() !== selection.engine ||
+      browserChannel !== selection.channel))
+    throw Error('Expected a matching ' + selection.label + ' browser fixture and channel')
   if (live && process.env.WP_VERIFY)
     throw Error('WP_VERIFY belongs to the embedded desktop only')
   if (humanRequired && !live && !desktop)
@@ -106,6 +117,7 @@ async function review(
     variant,
     attempt,
     pages: ids,
+    ...(live && { browser: selection.label }),
   }
   const approval =
     process.env.WP_REVIEW_SESSION &&
@@ -117,7 +129,7 @@ async function review(
           JSON.stringify([
             scenario, variant, ids, names,
             ...(live ? ['live', liveIdentity(ids, {
-              browser, attach, browserRevision, contextOptions,
+              browser, attach, browserRevision, contextOptions, browserName: selection.name,
             })] : []),
           ]),
         )
@@ -156,7 +168,7 @@ async function review(
     })
   const session = live
     ? await require('./live.cjs').openLive({
-        chromium, browser, attach, contextOptions, viewerHeadless, onViewer,
+        chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
         ids, names, planNotes, initial, previous,
       })
     : await openEmbedded({

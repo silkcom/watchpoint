@@ -105,7 +105,7 @@ const settings = new Set([
   'serviceWorkers', 'strictSelectors', 'locateOnlyVisible',
 ])
 
-function liveIdentity(ids, { contextOptions, browser, attach, browserRevision }) {
+function liveIdentity(ids, { contextOptions, browser, attach, browserRevision, browserName = 'chromium' }) {
   const mode = attach ? 'attach' : browser ? 'supplied' : 'managed'
   if (browserRevision !== undefined &&
       (typeof browserRevision !== 'string' || !browserRevision.trim()))
@@ -135,7 +135,10 @@ function liveIdentity(ids, { contextOptions, browser, attach, browserRevision })
     }
     return fields
   })
-  return hash(JSON.stringify([mode, contexts, browserRevision]))
+  // Existing unlabelled live approvals were all Chromium.
+  const identity = [mode, contexts, browserRevision]
+  if (browserName !== 'chromium') identity.push(browserName)
+  return hash(JSON.stringify(identity))
 }
 
 function walkthrough(session, identity) {

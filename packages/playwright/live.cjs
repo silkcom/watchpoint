@@ -1,12 +1,11 @@
 const { openGallery } = require('./gallery.cjs')
 
 async function openLive({
-  chromium, browser: supplied, attach, contextOptions, viewerHeadless, onViewer,
+  chromium, playwright, selection, browser: supplied, attach, contextOptions, viewerHeadless, onViewer,
   ids, names, planNotes, initial, previous,
 }) {
-  if (chromium.name() !== 'chromium' ||
-      (supplied && supplied.browserType().name() !== 'chromium'))
-    throw Error('Live review requires Playwright Chromium')
+  if (chromium?.name() !== 'chromium')
+    throw Error('The Watchpoint viewer requires Playwright Chromium')
   if (attach && !supplied) throw Error('attach requires a browser')
   if (!contextOptions || typeof contextOptions !== 'object' ||
       Array.isArray(contextOptions) ||
@@ -14,7 +13,9 @@ async function openLive({
     throw Error('contextOptions must match managed role IDs')
 
   const { createPanel } = require('./live-panel.cjs')
-  const browser = supplied ?? await chromium.launch({ args: ['--use-mock-keychain'] })
+  const browser = supplied ?? await selection.launch(playwright ??
+    (selection.engine === 'chromium' ? { chromium } :
+      require(require.resolve('playwright', { paths: [process.cwd()] }))))
   const owned = []
   let gallery, panel
   async function close(failed) {
@@ -34,7 +35,7 @@ async function openLive({
     await gallery.ready(options)
   }
   try {
-    gallery = await openGallery({ browser, chromium, headless: viewerHeadless })
+    gallery = await openGallery({ browser, chromium, selection, headless: viewerHeadless })
     panel = await createPanel({
       browser, view: gallery.view, planNotes, initial, previousDirectory: previous?.directory,
     })

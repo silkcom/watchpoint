@@ -35,14 +35,14 @@ mkdir -p "$out/docs/images"
 cp docs/live-{migration,revisions,verification}.md "$out/docs/"
 cp docs/images/{watchpoint-review,live-sessions}.png "$out/docs/images/"
 mkdir -p "$out/packages/playwright"
-cp packages/playwright/{approvals,watch,observe,gallery,surface}.cjs "$out/packages/playwright/"
+cp packages/playwright/{approvals,browser,watch,observe,gallery,surface}.cjs "$out/packages/playwright/"
 skill="$out/skills/watchpoint"
 mkdir -p "$skill"/{references,examples,scripts}
 cp skills/watchpoint/SKILL.md "$skill/"
 cp skills/watchpoint/references/{onboarding,integration,reviews}.md "$skill/references/"
 cp skills/watchpoint/examples/publish.{behavior.md,spec.cjs} "$skill/examples/"
 cp skills/watchpoint/scripts/status.cjs "$skill/scripts/"
-adapter=(packages/playwright/{package.json,index.cjs,previous.cjs,report.cjs,evidence.cjs,approvals.cjs,embedded.cjs,live.cjs,live-panel.cjs,watch.cjs,observe.cjs,gallery.cjs,surface.cjs})
+adapter=(packages/playwright/{package.json,browser.cjs,index.cjs,previous.cjs,report.cjs,evidence.cjs,approvals.cjs,embedded.cjs,live.cjs,live-panel.cjs,watch.cjs,observe.cjs,gallery.cjs,surface.cjs})
 cp LICENSE "${adapter[@]}" "$out/package/"
 COPYFILE_DISABLE=1 tar -czf "$out/adapter.tgz" -C "$out" package
 rm "$out/package/LICENSE"

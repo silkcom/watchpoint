@@ -2,8 +2,23 @@
 const { spawn } = require('node:child_process')
 const path = require('node:path')
 const input = process.argv.slice(2)
+const { browserTarget } = require('./packages/playwright/browser.cjs')
+const separatorAt = input.indexOf('--')
+const option = input.findIndex((arg, index) =>
+  index < separatorAt && (arg === '--browser' || arg.startsWith('--browser=')))
+let selected
+if (option >= 0) {
+  const flag = input.splice(option, 1)[0]
+  const name = flag === '--browser' ? input.splice(option, 1)[0] : flag.slice(10)
+  try {
+    selected = browserTarget(name || '')
+  } catch (error) {
+    console.error(error.message)
+    process.exit(2)
+  }
+}
 if (input[0] === '--watch' && input[1] === '--' && input[2]) {
-  require('./packages/playwright/watch.cjs').watch(input[2], input.slice(3))
+  require('./packages/playwright/watch.cjs').watch(input[2], input.slice(3), selected)
     .then(code => { process.exitCode = code })
     .catch(error => {
       console.error(error.message)
@@ -16,8 +31,8 @@ const tracking = tracked && input.splice(0, 4).slice(1)
 const filter = input.indexOf('--automated-only')
 const automatedOnly = filter >= 0 && filter < input.indexOf('--')
 if (automatedOnly) input.splice(filter, 1)
-const live = input[0] === '--live'
-if (live) input.shift()
+const live = Boolean(selected) || input[0] === '--live'
+if (input[0] === '--live') input.shift()
 const headless = input[0] === '--headless'
 const continuous = input[0] === '--continuous'
 if (live && headless) {
@@ -49,7 +64,7 @@ if (
 const [separator, command, ...args] = input
 if (separator !== '--' || !command) {
   console.error(
-    'Usage: node cli.cjs --watch -- command [args...]\n       node cli.cjs [--review directory key source] [--live] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
+    'Usage: node cli.cjs --watch [--browser NAME] -- command [args...]\n       node cli.cjs [--review directory key source] [--live] [--browser NAME] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
   )
   process.exit(2)
 }
@@ -71,6 +86,7 @@ const child = spawn(command, args, {
     WP_TARGET: target,
     WP_AUTOMATED_ONLY: automatedOnly ? '1' : undefined,
     WP_CONTINUOUS: continuous ? '1' : undefined,
+    WP_BROWSER: live ? selected?.name ?? 'chromium' : undefined,
     WP_LIVE: live ? '1' : undefined,
     WP_DESKTOP: live ? 'live' : headless
       ? undefined

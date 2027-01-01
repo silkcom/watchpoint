@@ -45,7 +45,7 @@ async function embedded({ playwright, browserName }, testInfo) {
 }
 
 async function desktop({ playwright, browserName, browser, page }, testInfo) {
-  if (browserName !== 'chromium') throw Error('Desktop review requires Chromium')
+  if (!page && browserName !== 'chromium') throw Error('Desktop review requires Chromium')
   const step = await readStep()
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'review-'))
   const output = path.join(root, 'evidence')

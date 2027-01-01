@@ -1,6 +1,8 @@
 const { observeBrowser } = require('./observe.cjs')
 const { streamSurface, dispatchInput, mountSurface } = require('./surface.cjs')
 
+const { browserTarget } = require('./browser.cjs')
+
 const html = `<!doctype html>
 <html lang="en"><meta charset="utf-8">
 <title>Watchpoint</title>
@@ -157,7 +159,9 @@ function install(mount) {
   }
 }
 
-async function openGallery({ browser, chromium, headless = false }) {
+async function openGallery({
+  browser, chromium, headless = false, selection = browserTarget(browser.browserType?.().name()),
+}) {
   // Older Playwright versions silently ignore the browser context event.
   if (typeof browser.bind !== 'function')
     throw Error('Live review needs Playwright with browser.bind (tested on 1.66.1)')
@@ -171,6 +175,14 @@ async function openGallery({ browser, chromium, headless = false }) {
     })
     await view.route('**/*', route => route.abort())
     await view.setContent(html)
+    await view.evaluate(({ label, engine }) => {
+      const badge = document.createElement('span')
+      badge.textContent = label
+      badge.style.cssText = 'color:#88cbff;font-size:13px'
+      if (engine !== 'chromium') badge.title = 'Touch input supports taps only'
+      document.querySelector('#arrival').before(badge)
+      document.title = 'Watchpoint · ' + label
+    }, { label: selection.label, engine: selection.engine })
     await view.evaluate(`(${install})(${mountSurface})`)
     return await connect(browser, viewer, view)
   } catch (error) {

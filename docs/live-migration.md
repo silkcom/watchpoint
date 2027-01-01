@@ -1,14 +1,13 @@
 # Choosing a Watchpoint review path
 
-Use **one browser engine per run**. The live path currently supports Chromium.
+Use **one browser engine per run**. Choose Chromium, Firefox, WebKit or installed Google Chrome with `--browser`.
 All participants in that run share the engine and can use different device
-settings, permissions, storage and network conditions. Selecting an engine
-for an entire run could be added later. Mixing engines within one gallery
+settings, permissions, storage and network conditions. Mixing engines within one gallery
 is outside the design.
 
 ## What moved
 
-The publish example now uses Playwright Test's own browser and page for
+Choose a matching Playwright project for the selected browser. The publish example uses Playwright Test's own browser and page for
 `--live`. It attaches the viewer, labels the existing context `author`, and
 leaves fixture teardown to the runner. Ordinary Playwright execution and
 embedded review call the same publish function. The embedded host creates its

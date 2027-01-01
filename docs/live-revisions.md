@@ -7,6 +7,11 @@ run. **Later** keeps the scenario in review. Embedded desktop and live approvals
 are separate. Switching between managed, supplied and attached browsers also
 triggers review.
 
+The selected browser is part of the approval. Use separate keys such as
+`publish.draft.firefox` and `publish.draft.webkit` to retain each approval.
+Reusing a key for a different browser triggers another review and approval
+replaces the previous record. Existing Chromium approvals retain their identity.
+
 For managed roles, Watchpoint compares the declared device preset fields
 (viewport, screen, scale, mobile mode, touch, user agent and default browser
 type), locale, time zone, color scheme, contrast, reduced motion, forced colors,

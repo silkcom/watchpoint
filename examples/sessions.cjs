@@ -129,6 +129,9 @@ async function journey(origin, { desk, phone, second }, stop) {
 }
 
 async function sessions(options = {}) {
+  const name = options.browserName ?? process.env.WP_BROWSER ?? 'chromium'
+  if (!['chromium', 'chrome'].includes(name))
+    throw Error('The sessions demo uses Chromium CDP. Use examples/pair.cjs for Firefox or WebKit.')
   const { chromium } = require(require.resolve('playwright', { paths: [process.cwd()] }))
   const server = http.createServer(serve)
   server.listen(0, '127.0.0.1')

@@ -5,12 +5,12 @@ function noteBlock(note) {
   return note ? '\n    ' + note.replace(/\r\n?|\n/g, '\n    ') + '\n' : ''
 }
 
-async function report(output, { scenario, variant, attempt, run }, source) {
+async function report(output, { scenario, variant, attempt, run, browser }, source) {
   const file = path.join(output, 'review.md')
   let body = `# Watchpoint review
 
 Scenario ${scenario} · Variant ${variant} · Attempt ${attempt}
-Source ${source} · Run ${run}
+Source ${source} · Run ${run}${browser ? '\nBrowser ' + browser : ''}
 
 Unfinished unless marked complete below.
 `

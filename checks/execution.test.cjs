@@ -87,3 +87,18 @@ test('live backend is explicit and leaves tracked mode available', () => {
   ], { encoding: 'utf8' })
   assert.equal(host.stdout.trim(), '1 1')
 })
+
+test('select a single live browser and leave project arguments intact', () => {
+  function select(...flags) {
+    return spawnSync(process.execPath, [
+      require.resolve('../cli.cjs'), ...flags, '--', process.execPath, '-e',
+      'console.log(process.env.WP_BROWSER, process.env.WP_LIVE, process.argv[1])',
+      '--', '--browser=project',
+    ], { encoding: 'utf8' })
+  }
+  assert.equal(select('--browser', 'firefox').stdout.trim(), 'firefox 1 --browser=project')
+  assert.equal(select('--live', '--browser=webkit', '--continuous').stdout.trim(), 'webkit 1 --browser=project')
+  assert.equal(select('--live').stdout.trim(), 'chromium 1 --browser=project')
+  for (const args of [['--browser'], ['--browser=safari'], ['--browser=chrome', '--browser=webkit'], ['--headless', '--browser=chrome']])
+    assert.equal(select(...args).status, 2)
+})

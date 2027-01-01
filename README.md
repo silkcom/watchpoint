@@ -6,7 +6,7 @@ You discuss the behavior with your AI coding agent. The agent writes the walkthr
 
 ## Watch a Playwright test
 
-Choose **one browser engine per live run**. This release supports **Chromium only**. A phone preset changes Chromium's viewport, scale, user agent and touch behavior. It cannot run WebKit or Firefox. Keep those projects in the ordinary test suite.
+Choose **one browser per run** with `--browser chromium` (default), `--browser firefox`, `--browser webkit` or `--browser chrome` (installed Google Chrome). Every participant uses that browser. The viewer stays in Chromium and shows the test browser in its header and report. WebKit runs Playwright’s build. Safari itself is outside this selection.
 
 ![Watchpoint showing Alex’s desktop, its popup selected for feedback, Jo’s phone and Alex’s separate laptop session](docs/images/live-sessions.png)
 
@@ -14,12 +14,21 @@ Run from a trusted, disposable Playwright Test project. Set `WATCHPOINT` to an a
 
 ```sh
 node -p "['@playwright/test', 'playwright'].map(p => p + ' ' + require(p + '/package.json').version)"
-npx --no-install playwright install chromium
+npx --no-install playwright install chromium firefox webkit
 unset WP_VERIFY
-node "$WATCHPOINT/cli.cjs" --watch -- npx --no-install playwright test tests/example.spec.ts --project=chromium --workers=1
+node "$WATCHPOINT/cli.cjs" --watch --browser firefox -- npx --no-install playwright test tests/example.spec.ts --project=firefox --workers=1
 ```
 
-Replace the test path and project name with yours. **Watch** works with ordinary Playwright Test imports. It connects the browser fixture to a local Chromium launch via `browser.bind` and `PW_TEST_CONNECT_WS_ENDPOINT`. Watch requires the default bundled Chromium and rejects a custom channel or executable. Project launch options do not carry over. Use the adapter in attach mode to preserve a project’s Chromium channel. Independently launched browsers are outside that connection. A short-lived page may close before its first frame. The runner controls teardown. Watch has no checkpoints or approvals.
+Replace the test path and project name with yours. **Watch** connects ordinary Playwright Test browser fixtures through `browser.bind` and `PW_TEST_CONNECT_WS_ENDPOINT`. Choose a matching project after `--`. A conflicting engine, channel or custom executable fails the connection. Other launch options do not carry over. Independently launched browsers are outside that connection. Fast pages may close before the first frame. The runner owns teardown. Watch has no checkpoints or approvals.
+
+Try the same [publishing workflow](examples/pair.cjs) in WebKit or Firefox. A browser flag by itself selects live review. With a staged kit, [install the adapter](#stage-a-live-only-kit) first.
+
+```sh
+node "$WATCHPOINT/cli.cjs" --browser webkit -- node "$WATCHPOINT/examples/pair.cjs"
+node "$WATCHPOINT/cli.cjs" --live --browser firefox -- node "$WATCHPOINT/examples/pair.cjs"
+```
+
+Firefox and WebKit support mouse, keyboard, scrolling and touch taps in the viewer. Use Chromium or Chrome for touch swipes, CDP, and the three-session demo. Keep separate review keys for each browser. Changing browsers under one key requires a fresh approval. For `--headless`, use the project's own Playwright browser selection after `--`.
 
 **Live review** adds checkpoints and feedback through the adapter. Try the [three-session example](examples/sessions.cjs) from the same project. Install the adapter first if using a [staged kit](#stage-a-live-only-kit).
 
@@ -301,9 +310,9 @@ See [examples/pair.cjs](examples/pair.cjs) for how to share a CommonJS test body
 - **In either interactive mode**, await `review({ chromium, roles, scenario, variant, output, profile, outline, sources, expect, testInfo }, journey)` and handle [deferred results](#connect-a-review-queue). The plan, source list, Playwright Test assertion function and test metadata are optional. Supply your project's Chromium driver and two unused paths inside a fresh private directory. The adapter creates both directories and supplies the live pages. Remove the profile in `finally` and retain the evidence.
 - **In unattended mode**, supply your usual isolated Playwright pages and a no-op stop function. Keep assertions outside the no-op. The CLI sets `WP_HEADLESS=1` and clears `WP_DESKTOP` for `--headless`. Select the ordinary automated path when `WP_DESKTOP` is absent. Handle [human-required cases](#human-work) before entering it.
 
-For `--live`, the CLI sets `WP_LIVE=1` and `WP_DESKTOP=live`. You can also pass `live: true` to the adapter. Choose who creates the pages.
+For `--live`, the CLI sets `WP_LIVE=1`, `WP_DESKTOP=live` and `WP_BROWSER`. For direct calls use `review({ live: true, playwright, browserName: 'firefox', ...options }, journey)`. Pass the full Playwright module for managed cross-browser runs. Existing callers supplying only `chromium` can resolve other engines from the host project. Choose who creates the pages.
 
-- **Existing fixtures.** Pass `browser, attach: true` and use your fixture's `page` inside the callback. Label its context with `stop.nameContext(page.context(), 'Reader')`. You retain ownership. See the [Playwright Test example](skills/watchpoint/examples/publish.spec.cjs).
+- **Existing fixtures.** Pass `browser, attach: true, testInfo` and use your fixture's `page` inside the callback. Label its context with `stop.nameContext(page.context(), 'Reader')`. You retain ownership. For Chrome use a project with `use.channel: 'chrome'` or declare `browserChannel: 'chrome'` when supplying your own Chrome browser. See the [Playwright Test example](skills/watchpoint/examples/publish.spec.cjs).
 - **Managed roles.** Pass `roles: ['reader']` and optionally `contextOptions: { reader: { viewport: { width: 390, height: 844 } } }`. Each role gets an independent context. Additional pages and popups appear automatically. Use `stop.browser.newContext()` for additional participants and close any contexts you create.
 
 Keep the failing action inside the callback so the reviewer can inspect the page before teardown. Tracked review requires a nonsecret [browserRevision](docs/live-revisions.md) for externally supplied browsers and opaque settings.
@@ -493,7 +502,7 @@ The review panel shows prior evidence at matching stops in live execution order.
 
 ## Platform support
 
-The [gallery](packages/playwright/gallery.cjs) displays Chromium frames in a separate Playwright viewer. See [verified behavior and limits](docs/live-verification.md) for the tested Mac setup, including single-touch emulation and JavaScript pause. Full page lifecycle freezing remains unverified. Windows and Linux have not been validated.
+The [gallery](packages/playwright/gallery.cjs) displays live frames from the selected browser in a separate Chromium viewer. See [verified behavior and limits](docs/live-verification.md) for the tested Mac setup, including single-touch emulation and JavaScript pause. Full page lifecycle freezing remains unverified. Windows and Linux have not been validated.
 
 The default embedded host uses [Blood](probe/main.blood), [Cocoa and CEF](probe/desktop.m) and a [macOS build script](probe/build.sh). Its [adapter](packages/playwright/index.cjs) uses CDP for page control and a private desktop process for review decisions. The following protocol applies to the embedded host.
 

@@ -1,8 +1,26 @@
 # Live Playwright verification
 
-All twelve checks below passed on macOS with Node 26.12.0, Playwright Test
+The original twelve Chromium checks passed on macOS with Node 26.12.0, Playwright Test
 1.66.1 and Chromium 161.0.8219.4. These results cover disposable fixtures.
 They do not establish compatibility with other versions or applications.
+
+## Browser selection
+
+The browser check passed with Playwright 1.66.1 on macOS using Chromium
+161.0.8219.4, Firefox 162.0.1, WebKit 27.2 and installed Google Chrome
+159.0.8154.113. Each ran separately with the same Chromium viewer. The check
+covers fresh frames, keyboard and pointer input, a native touch tap, popup
+capture and closure, browser-specific approvals, attachment to a real worker
+and passive observation. It also checks that a mismatched fixture is rejected.
+
+From the host project, install the Playwright engines and run the check.
+Omit the last command on machines without Google Chrome.
+
+```sh
+npx --no-install playwright install chromium firefox webkit
+node "$WP_ROOT/checks/live-browsers.cjs"
+node "$WP_ROOT/checks/live-browsers.cjs" chrome
+```
 
 ## Reproduce
 
@@ -61,8 +79,9 @@ tracked rerun. All three executed the same browser assertions.
   390 × 844 screen with `portrait-primary`. An explicit 844 × 390 screen
   produced `landscape-primary`. Both persisted after viewer resize and tap.
 - Mobile coverage uses Chromium emulation and single-touch gestures. Physical
-  phones, multitouch, Firefox and WebKit are outside this verification.
-- Passive `--watch` uses a locally launched Chromium browser with Playwright
+  phones and multitouch remain unverified. Firefox and WebKit support viewer
+  taps only for touch input. A drag on a touch page is ignored in these engines.
+- Passive `--watch` uses the selected local browser with Playwright
   Test's connected browser fixture. Project launch options do not carry over.
   A fast-closing page can disappear before its first frame. The runner owns
   teardown. Use in-process review for failure inspection before teardown.
