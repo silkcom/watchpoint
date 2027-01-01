@@ -54,7 +54,9 @@ async function openLive({
       pages, browser, name: gallery.name, records: gallery.records, check, close,
       async send(event, choices, onDraft) {
         await check()
-        return panel.send(event, choices, onDraft)
+        const result = await panel.send(event, choices, onDraft)
+        if (result.type !== 'ack') await gallery.ready({ flushInput: true })
+        return result
       },
     }
   } catch (error) {
