@@ -14,6 +14,16 @@ async function chromiumOnly(endpoint) {
       console.error('Watchpoint --watch requires Chromium. Select a Chromium project.')
       return res.writeHead(400).end()
     }
+    let launch
+    try {
+      launch = JSON.parse(req.headers['x-playwright-launch-options'] || '{}')
+    } catch {
+      return res.writeHead(400).end()
+    }
+    if (launch?.channel || launch?.executablePath) {
+      console.error('Watchpoint --watch cannot preserve a custom browser channel or executable. Use live review with the existing browser fixture.')
+      return res.writeHead(400).end()
+    }
     res.writeHead(307, { Location: endpoint }).end()
   })
   server.listen(0, '127.0.0.1')
