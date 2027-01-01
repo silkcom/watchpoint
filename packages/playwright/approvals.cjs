@@ -96,6 +96,48 @@ function begin(dir, key, source, headless) {
     },
   }
 }
+// Only project known nonsecret fields. Never serialize or hash an options bag.
+const settings = new Set([
+  'viewport', 'screen', 'deviceScaleFactor', 'isMobile', 'hasTouch',
+  'userAgent', 'defaultBrowserType', 'locale', 'timezoneId', 'colorScheme',
+  'reducedMotion', 'forcedColors', 'contrast', 'offline', 'permissions',
+  'acceptDownloads', 'bypassCSP', 'ignoreHTTPSErrors', 'javaScriptEnabled',
+  'serviceWorkers', 'strictSelectors', 'locateOnlyVisible',
+])
+
+function liveIdentity(ids, { contextOptions, browser, attach, browserRevision }) {
+  const mode = attach ? 'attach' : browser ? 'supplied' : 'managed'
+  if (browserRevision !== undefined &&
+      (typeof browserRevision !== 'string' || !browserRevision.trim()))
+    throw Error('Expected a nonempty, nonsecret browserRevision')
+  if (mode !== 'managed' && !browserRevision)
+    throw Error('Tracked external browsers require a nonsecret browserRevision')
+  const contexts = ids.map(id => {
+    const context = Object.hasOwn(contextOptions, id) ? contextOptions[id] : {}
+    const fields = []
+    for (const key of Object.keys(context).sort()) {
+      if (!settings.has(key)) {
+        if (!browserRevision)
+          throw Error('Tracked context settings require a nonsecret browserRevision')
+        continue
+      }
+      const value = context[key]
+      if (value === undefined) continue
+      if (key === 'permissions' && Array.isArray(value) &&
+          value.every(item => typeof item === 'string'))
+        fields.push([key, [...value].sort()])
+      else if ((key === 'viewport' || key === 'screen') &&
+          Number.isFinite(value?.width) && Number.isFinite(value?.height))
+        fields.push([key, value.width, value.height])
+      else if (value === null || ['string', 'number', 'boolean'].includes(typeof value))
+        fields.push([key, value])
+      else throw Error('Invalid tracked browser setting: ' + key)
+    }
+    return fields
+  })
+  return hash(JSON.stringify([mode, contexts, browserRevision]))
+}
+
 function walkthrough(session, identity) {
   const { previous, source, code, receipt } = session
   const steps = []
@@ -106,7 +148,7 @@ function walkthrough(session, identity) {
     previous.files[source] === code
   let changed = !same
   return {
-    preview: session.preview,
+    preview: session.preview || !same,
     source(ref) {
       const file = ref.split(':')[0]
       files[file] ??= digest(file)
@@ -154,4 +196,4 @@ function walkthrough(session, identity) {
     },
   }
 }
-module.exports = { state, begin, walkthrough }
+module.exports = { state, begin, walkthrough, liveIdentity }

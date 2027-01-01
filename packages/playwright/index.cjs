@@ -4,6 +4,7 @@ const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { walkthrough, liveIdentity } = require('./approvals.cjs')
 const { openEmbedded } = require('./embedded.cjs')
 
 // Page.screenshot adds a CSS-pixel clip which pads zoomed CEF panes in black.
@@ -43,6 +44,7 @@ async function review(
     desktop = process.env.WP_DESKTOP,
     live = process.env.WP_LIVE === '1',
     browser,
+    browserRevision,
     attach = false,
     contextOptions = {},
     viewerHeadless = false,
@@ -122,9 +124,14 @@ async function review(
     !target &&
     !previous &&
     process.env.WP_VERIFY !== '1'
-      ? require('./approvals.cjs').walkthrough(
+      ? walkthrough(
           JSON.parse(process.env.WP_REVIEW_SESSION),
-          JSON.stringify([scenario, variant, ids, names, ...(live ? ['live'] : [])]),
+          JSON.stringify([
+            scenario, variant, ids, names,
+            ...(live ? ['live', liveIdentity(ids, {
+              browser, attach, browserRevision, contextOptions,
+            })] : []),
+          ]),
         )
       : null
   const assisted = process.env.WP_ASSISTED === '1'
@@ -339,7 +346,9 @@ async function review(
       const { selected } = result
       if (
         selected.some(
-          (i) => !Number.isInteger(i) || i < 0 || i >= identity.pages.length,
+          (i) => live
+            ? typeof i !== 'string' || !/^p[1-9]\d*$/.test(i)
+            : !Number.isInteger(i) || i < 0 || i >= identity.pages.length,
         )
       )
         throw Error('Unsupported capture selection')
@@ -354,18 +363,32 @@ async function review(
       if (handoff)
         await log.append('\nFinished — reviewer confirmed completion.\n')
       const screenshots = []
-      for (const [index, role] of identity.pages.entries()) {
-        if (!selected.includes(index)) continue
+      const captures = live
+        ? selected
+        : identity.pages.filter((_, index) => selected.includes(index))
+      for (const role of captures) {
+        const record = live && session.records.get(role)
+        const page = live ? record?.page : pages[role]
+        if (record) {
+          const label = String(record.name).replace(/[\r\n]/g, ' ')
+          await log.append(
+            '\n    ' + label + ' · ' + record.participant +
+            ' · Page ' + record.number + ' · ' + role + '\n',
+          )
+        }
         const name = key + '-' + role + '.png'
         try {
-          if (pages[role].isClosed?.()) throw Error('Closed page')
+          if (!page || page.isClosed?.()) throw Error('Closed page')
           await fs.writeFile(
             path.join(output, name),
-            await capturePane(pages[role]),
+            live
+              ? await page.screenshot({ type: 'png', timeout: 8000 })
+              : await capturePane(page),
             { mode: 0o600, flag: 'wx' },
           )
         } catch {
-          const warning = 'Capture failed for ' + role
+          const closed = live && (!page || page.isClosed())
+          const warning = 'Capture failed for ' + role + (closed ? ' — page closed' : '')
           console.warn(warning)
           await log.append('\n' + warning + '\n')
           continue
