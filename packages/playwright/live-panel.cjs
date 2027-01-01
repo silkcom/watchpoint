@@ -2,7 +2,7 @@ const fs = require('node:fs/promises')
 const { readPreviousImage } = require('./previous.cjs')
 
 // Runs only in the separate Watchpoint viewer. Treat every scenario string as text.
-function installPanel(initial) {
+function installPanel({ initial, description }) {
   const plan = new Map(initial.map(row => [row.key, row]))
   const panel = document.querySelector('#panel')
   function add(parent, tag, text, className) {
@@ -50,6 +50,7 @@ function installPanel(initial) {
     close.onclick = () => history.hidePopover()
     if (plan.size) {
       add(history, 'h2', 'Review plan')
+      if (description) add(history, 'p', description, 'suite-description')
       outline(history, plan.values())
     }
     add(history, 'h2', 'Recent activity')
@@ -84,6 +85,7 @@ function installPanel(initial) {
     const detail = add(panel, 'div', '', 'detail')
     add(detail, 'small', event.scenario + '  /  ' + event.variant)
     add(detail, 'h2', event.title)
+    if (event.outline && description) add(detail, 'p', description, 'suite-description')
     for (const check of event.checks) add(detail, 'p', check, /^FAIL /.test(check) ? 'fail' : '')
     if (event.next) add(detail, 'p', 'Next · ' + event.next, 'next')
     const actions = add(panel, 'div', '', 'actions')
@@ -178,7 +180,7 @@ function installPanel(initial) {
   }
 }
 
-async function createPanel({ view, browser, planNotes, outline, previousDirectory }) {
+async function createPanel({ view, browser, planNotes, description, outline, previousDirectory }) {
   await view.addStyleTag({ content: `
     #history-toggle, #history button { border:1px solid #454954; border-radius:6px; color:inherit; background:#272a30; font:500 12px system-ui; padding:5px 10px; cursor:pointer }
     #history-toggle:hover, #history button:hover { background:#353942 }
@@ -195,6 +197,7 @@ async function createPanel({ view, browser, planNotes, outline, previousDirector
     #panel small { color:#8fcdff; font-weight:650; letter-spacing:.05em }
     #panel h2 { margin:4px 0 8px; font-size:17px }
     #panel p { margin:4px 0; line-height:1.45 }
+    #panel .suite-description, #history .suite-description { margin:6px 0 12px; font-size:15px; color:#c4e4ff; overflow-wrap:anywhere }
     #panel .step { border-top:1px solid #393d43; padding:12px 0; margin-top:8px }
     #plan-note { max-height:18vh }
     #panel .next { color:#afb5bf }
@@ -227,7 +230,7 @@ async function createPanel({ view, browser, planNotes, outline, previousDirector
     save = save.then(() => write(note))
     save.catch(fail)
   })
-  await view.evaluate(installPanel, outline)
+  await view.evaluate(installPanel, { initial: outline, description })
   view.on('close', interrupt)
   view.on('crash', interrupt)
   browser.on('disconnected', interrupt)

@@ -146,6 +146,7 @@ async function sessions(options = {}) {
       console.log('Evidence directory', output)
       return await review({
         chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
+        description: 'Check how trip details behave across tabs, devices and connection changes.',
         output, ...options,
       }, run)
     }

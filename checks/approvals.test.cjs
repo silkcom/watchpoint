@@ -151,7 +151,7 @@ test('preview covers multiple groups, preserves one plan note and waits for veri
   const repeat = begin(...args, false)
   process.env.WP_REVIEW_SESSION = repeat.session
   const fresh = await fixture(t)
-  await review({ ...fresh, outline }, journey)
+  await review({ ...fresh, outline, description: 'Updated suite summary' }, journey)
   repeat.finish(true)
   assert.doesNotMatch(
     fs.readFileSync(path.join(fresh.output, 'review.md'), 'utf8'),

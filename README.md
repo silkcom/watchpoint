@@ -397,6 +397,16 @@ Keep the key unique across roles, fixtures and human versus automated variants. 
 
 ### Plan corrections
 
+Give each suite an optional one-line `description` in `review()`. It appears below **Review the plan** and in **Plan & activity**. Editing it leaves approvals intact.
+
+```js
+await review({
+  ...options,
+  description: 'Check that only the author can read a draft before publication.',
+  outline,
+}, journey)
+```
+
 Supply the **complete outline** to `review()` on every tracked run. The adapter previews it before the scenario callback for new, changed, deferred or previously failed cases. Each row has `id`, `title`, optional `given`, `when`, `then`, and an optional source reference `ref`. Pass helper filenames in `sources` so a correction can be tracked even if the scenario never starts. During preview, the adapter checks the order and wording of groups passed to `stop.plan` against the outline. The host must still verify the behavior file on every run. A group-only preview appears when that group is reached and cannot skip earlier work.
 
 | Reviewer choice | What happens |

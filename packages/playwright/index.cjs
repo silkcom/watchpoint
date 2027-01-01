@@ -38,6 +38,7 @@ async function review(
     viewerHeadless = false,
     onViewer,
     scenario = 'default',
+    description = '',
     source = scenario,
     outline = [],
     sources = [],
@@ -63,6 +64,7 @@ async function review(
   if (browser && (browser.browserType().name() !== selection.engine ||
       browserChannel !== selection.channel))
     throw Error('Expected a matching ' + selection.label + ' browser fixture and channel')
+  if (typeof description !== 'string') throw Error('Expected a suite description string')
   if (!Array.isArray(roles) || !roles.length)
     throw Error('Expected at least one role')
   const ids = roles.map((role) => (typeof role === 'string' ? role : role?.id))
@@ -156,6 +158,7 @@ async function review(
   const session = await require('./live.cjs').openLive({
     chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
     ids, names, planNotes, previous,
+    description: description.trim().replace(/\s+/g, ' '),
     outline: planRows,
   })
   let log, failed = false

@@ -246,6 +246,7 @@ async function main(dir) {
   let action
   const result = await review({
     ...options, output: plan,
+    description: '  Verify <receipt> details\n before archiving.  ',
     outline: [
       { id: 'receipt', title: 'Receipt', then: 'A receipt is visible' },
       { id: 'archive', title: 'Archive receipt' },
@@ -254,6 +255,11 @@ async function main(dir) {
       view.setDefaultTimeout(5000)
       action = (async () => {
         await view.getByText(/A receipt is visible/).waitFor()
+        const summary = 'Verify <receipt> details before archiving.'
+        assert.equal(await view.locator('#panel h2 + .suite-description').textContent(), summary)
+        await view.getByRole('button', { name: 'Plan & activity' }).click()
+        await view.locator('#history').getByText(summary, { exact: true }).waitFor()
+        await view.keyboard.press('Escape')
         const fix = view.getByRole('button', { name: 'Fix now' })
         assert.equal(await fix.isDisabled(), true)
         await view.getByText('Archive receipt').waitFor()
@@ -286,6 +292,7 @@ async function main(dir) {
       action = (async () => {
         await page.getByText('Previous note · Add a timestamp').waitFor()
         await page.getByText('Updated receipt', { exact: true }).waitFor()
+        assert.equal(await page.locator('#panel .suite-description').count(), 0)
         assert.equal(await page.getByRole('button', { name: 'Request fixes' }).count(), 0)
         await page.getByLabel('Plan feedback').fill('Plan response')
         await page.getByRole('button', { name: 'Start' }).click()

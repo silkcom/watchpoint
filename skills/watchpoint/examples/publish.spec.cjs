@@ -45,6 +45,7 @@ async function live({ playwright, browser, page }, testInfo) {
     playwright, expect, testInfo, output,
     browser, attach: true,
     scenario: 'publish', variant: 'draft', roles: ['author'],
+    description: 'Check that publishing a draft changes its status to Published.',
     outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
   }, (_, stop) => {
     stop.nameContext(page.context(), 'author')
