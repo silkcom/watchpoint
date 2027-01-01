@@ -76,3 +76,14 @@ test('continuous waits for failure evidence before rethrowing the original asser
   )
   assert.match(report, /    investigate watchpoint.final/)
 })
+
+test('live backend is explicit and leaves tracked mode available', () => {
+  const result = launch('--live')
+  assert.equal(result.status, 17)
+  assert.equal(result.stdout.trim(), 'true undefined')
+  const host = spawnSync(process.execPath, [
+    require.resolve('../cli.cjs'), '--live', '--continuous', '--',
+    process.execPath, '-e', 'console.log(process.env.WP_LIVE, process.env.WP_CONTINUOUS)',
+  ], { encoding: 'utf8' })
+  assert.equal(host.stdout.trim(), '1 1')
+})
