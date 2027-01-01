@@ -475,7 +475,7 @@ async function review(
     }
     if (live) {
       stop.browser = session.browser
-      stop.name = session.name
+      stop.nameContext = session.name
     }
     stop.trackSource = (file) => approval?.source(file)
     stop.expected = (text) => {
