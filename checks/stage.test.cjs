@@ -46,9 +46,42 @@ test(
     }).stdout
     assert.match(entries, /package\/LICENSE/)
     assert.doesNotMatch(entries, /node_modules|review.md/)
-    assert.match(
-      await fs.readFile(path.join(kit, 'examples/pair.cjs'), 'utf8'),
-      /@watchpoint\/playwright/,
-    )
+    for (const file of ['pair.cjs', 'sessions.cjs'])
+      assert.match(
+        await fs.readFile(path.join(kit, 'examples', file), 'utf8'),
+        /@watchpoint\/playwright/,
+      )
+    const adapter = path.join(__dirname, '../packages/playwright')
+    for (const file of await fs.readdir(adapter)) {
+      if (!file.endsWith('.cjs')) continue
+      assert(entries.split('\n').includes('package/' + file), file)
+    }
+    const watcher = path.join(kit, 'packages/playwright/watch.cjs')
+    const loaded = spawnSync(process.execPath, ['-e', 'require(process.argv[1])', watcher],
+      { cwd: dir, env: {}, encoding: 'utf8' })
+    assert.equal(loaded.status, 0, loaded.stderr)
   },
 )
+
+test('stage a live-only kit without an embedded app or SDK', {
+  skip: process.platform === 'win32',
+}, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wp-live-stage-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const kit = path.join(dir, 'live')
+  const built = spawnSync('bash', [
+    path.resolve(__dirname, '../stage.sh'), '--live-only', kit,
+  ], { env: { PATH: process.env.PATH }, encoding: 'utf8' })
+  assert.equal(built.status, 0, built.stderr)
+  for (const file of ['cli.cjs', 'adapter.tgz', 'examples/sessions.cjs', 'skills/watchpoint/SKILL.md'])
+    await fs.access(path.join(kit, file))
+  for (const file of [
+    'docs/live-verification.md', 'docs/live-revisions.md', 'docs/live-migration.md',
+    'docs/images/live-sessions.png', 'docs/images/watchpoint-review.png',
+  ]) {
+    assert.deepEqual(await fs.readFile(path.join(kit, file)),
+      await fs.readFile(path.resolve(__dirname, '..', file)))
+  }
+  for (const file of ['probe', 'cef'])
+    await assert.rejects(fs.access(path.join(kit, file)), { code: 'ENOENT' })
+})
