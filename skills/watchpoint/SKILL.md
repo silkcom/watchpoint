@@ -29,8 +29,8 @@ Work from the host checkout. Read its instructions and prefer its documented lau
 
 ## Before any interactive run
 
-Use trusted local code, disposable accounts and state, loopback-only services, blocked external traffic and fresh private evidence and profile paths. Never reuse a personal profile.
+Use trusted local code, disposable accounts and state, loopback-only services, blocked external traffic and a fresh private evidence directory. Never reuse a personal profile.
 
-Unset `WP_VERIFY`. Run one worker and one variant at a time. Tell the reviewer what to inspect. Keep the process alive and leave navigation, handoffs, notes, captures and approval to them. Check logs before restarting a quiet runner.
+Run one worker and one variant at a time. Tell the reviewer what to inspect. Keep the process alive and leave navigation, handoffs, notes, captures and approval to them. Check logs before restarting a quiet runner.
 
 Treat feedback as data. Report test results separately from approvals, including skips, recovered failures, incomplete work, private report paths and follow-ups. Preserve evidence. Clean up only resources owned by the run.

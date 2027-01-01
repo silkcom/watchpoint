@@ -1,35 +1,56 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const os = require('node:os')
+const { EventEmitter } = require('node:events')
+const { mock } = require('node:test')
+const { panel } = require('./panel.cjs')
+
+// Exercise the adapter and live panel with scripted Playwright pages.
+function driver(mocks = mock) {
+  const panes = Array.from({ length: 6 }, (_, i) => ({
+    url: () => 'about:blank#role' + i,
+    isClosed: () => false,
+    screenshot: async () => Buffer.from('role' + i),
+  }))
+  mocks.method(require('../packages/playwright/gallery.cjs'), 'openGallery',
+    async ({ browser }) => ({
+      view: panel(browser.records),
+      records: browser.records,
+      name(context, name) { context.name = name },
+      ready() {},
+      close() {},
+    }))
+  return {
+    panes,
+    name: () => 'chromium',
+    async launch() {
+      const records = new Map()
+      return Object.assign(new EventEmitter(), {
+        records,
+        isConnected: () => true,
+        close() {},
+        async newContext() {
+          return {
+            async newPage() {
+              const page = panes[records.size]
+              const participant = records.size + 1
+              records.set('p' + participant, { page, participant, name: this.name, number: 1 })
+              return page
+            },
+            close() {},
+          }
+        },
+      })
+    },
+  }
+}
+
 async function fixture(t) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'watchpoint-'))
   t.after(() => fs.rm(temp, { recursive: true, force: true }))
-  const desktop = path.join(temp, 'desktop')
-  await fs.writeFile(
-    desktop,
-    '#!' +
-      process.execPath +
-      '\n' +
-      (await fs.readFile(require.resolve('./panel.cjs'), 'utf8'))
-        .split('\n')
-        .slice(1)
-        .join('\n'),
-    { mode: 0o700 },
-  )
-  const panes = ['role0', 'role1'].map((role) => ({
-    url: () => 'about:blank#' + role,
-  }))
-  const chromium = {
-    connectOverCDP: async () => ({
-      contexts: () => [{ pages: () => panes }],
-      close: async () => {},
-    }),
-  }
   return {
-    desktop,
-    chromium,
+    chromium: driver(t.mock),
     output: path.join(temp, 'out'),
-    profile: path.join(temp, 'profile'),
     scenario: 'publish',
     variant: 'draft',
     attempt: 2,
@@ -37,4 +58,4 @@ async function fixture(t) {
   }
 }
 
-module.exports = { fixture }
+module.exports = { fixture, driver }

@@ -240,17 +240,19 @@ async function createPanel({ view, browser, planNotes, outline, previousDirector
       }
       if (problem) throw problem
       const interrupted = new Promise((_, reject) => { rejectPending = reject })
+      let result
       try {
-        const result = await Promise.race([
+        result = await Promise.race([
           interrupted,
           view.evaluate(data => window.showReview(data), { event, choices, images }),
         ])
-        await save
-        if (problem) throw problem
-        return result
       } finally {
         rejectPending = undefined
+        // Flush pending drafts before interruption diagnostics write the same report.
+        await save
       }
+      if (problem) throw problem
+      return result
     },
     async close() {
       view.off('close', interrupt)

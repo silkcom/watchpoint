@@ -26,13 +26,12 @@ Run from a trusted, disposable Playwright Test project. Set `WATCHPOINT` to the 
 ```sh
 node -p "['@playwright/test', 'playwright'].map(p => p + ' ' + require(p + '/package.json').version)"
 npx --no-install playwright install chromium firefox webkit
-unset WP_VERIFY
 node "$WATCHPOINT/cli.cjs" --watch --browser firefox -- npx --no-install playwright test tests/example.spec.ts --project=firefox --workers=1
 ```
 
 Replace the test path and project name with yours. **Watch** connects ordinary Playwright Test browser fixtures through `browser.bind` and `PW_TEST_CONNECT_WS_ENDPOINT`. Choose a matching project after `--`. A conflicting engine, channel or custom executable fails the connection. Other launch options do not carry over. Independently launched browsers are outside that connection. Fast pages may close before the first frame. The runner owns teardown. Watch has no checkpoints or approvals.
 
-Try the same [publishing workflow](examples/pair.cjs) in WebKit or Firefox. The gallery opens by default. Existing `--live` commands still work. With a staged kit, [install the adapter](#stage-a-live-only-kit) first.
+Try the same [publishing workflow](examples/pair.cjs) in WebKit or Firefox. The gallery opens by default. Existing `--live` commands still work. With a staged kit, [install the adapter](#stage-a-private-kit) first.
 
 ```sh
 node "$WATCHPOINT/cli.cjs" --browser webkit -- node "$WATCHPOINT/examples/pair.cjs"
@@ -41,7 +40,7 @@ node "$WATCHPOINT/cli.cjs" --live --browser firefox -- node "$WATCHPOINT/example
 
 All four support mouse, keyboard and scrolling. Use Chromium or Chrome for CDP and the three-session demo. Keep separate review keys for each browser. Changing browsers under one key requires a fresh approval. For `--headless`, use the project's own Playwright browser selection after `--`.
 
-Try the [three-session example](examples/sessions.cjs) from the same project. Install the adapter first if using a [staged kit](#stage-a-live-only-kit).
+Try the [three-session example](examples/sessions.cjs) from the same project. Install the adapter first if using a [staged kit](#stage-a-private-kit).
 
 ```sh
 node "$WATCHPOINT/cli.cjs" --headless -- node "$WATCHPOINT/examples/sessions.cjs"
@@ -50,7 +49,7 @@ node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/sessions.cjs"
 
 At the first stop, compare Alex's popup with the separate laptop session. Select the popup checkbox to include it in feedback. Advance to see Jo's phone go offline while both Alex sessions can still reach the local server. Focus scales the view without changing the tested viewport. Click, type, scroll or drag on the phone to interact with the actual pages. Input can change the test outcome.
 
-Use disposable accounts, fresh private profiles and local services. Block external traffic in the test environment. The viewer shows live page contents. Keep reports and selected screenshots private. Read the [migration guide](docs/live-migration.md) before switching existing reviews and the [browser revision guide](docs/live-revisions.md) before reusing approvals.
+Use disposable accounts, isolated browser contexts and local services. Block external traffic in the test environment. The viewer shows live page contents. Keep reports and selected screenshots private. Read the [migration guide](docs/live-migration.md) before switching existing reviews and the [browser revision guide](docs/live-revisions.md) before reusing approvals.
 
 ## Four ways to use Watchpoint
 
@@ -169,7 +168,7 @@ For direct CLI commands, set `WATCHPOINT` to the absolute path of the Watchpoint
 
 ### Run a suite review
 
-**One review session can span many commands.** The agent or project launcher manages the [queue](#connect-a-review-queue). Configure each tracked command to run exactly one variant with its own key, profile and evidence directory.
+**One review session can span many commands.** The agent or project launcher manages the [queue](#connect-a-review-queue). Configure each tracked command to run exactly one variant with its own key and evidence directory.
 
 1. **Prepare the suite.** List the selected cases using the project's discovery command or Playwright `--list`. Include the Playwright project, fixture, roles, behavior file and review key for each variant. Reconcile skips and blocked cases with the source and runner results.
 2. **Verify the build.** Run automated cases headlessly with the same actions and assertions. Identify required human tasks separately. Use one worker and one visible review at a time.
@@ -179,7 +178,7 @@ For direct CLI commands, set `WATCHPOINT` to the absolute path of the Watchpoint
 
 ### Choose a launch mode
 
-Use `node "$WATCHPOINT/cli.cjs" [options] -- command [args...]`. Put Watchpoint options before the separator. Unset `WP_VERIFY` for every human walkthrough. Also unset `WP_PREVIOUS` for tracked runs. Enable `WP_ASSISTED` only with a monitored queue.
+Use `node "$WATCHPOINT/cli.cjs" [options] -- command [args...]`. Put Watchpoint options before the separator. Unset `WP_PREVIOUS` for tracked runs. Enable `WP_ASSISTED` only with a monitored queue.
 
 | Request | Direct CLI options |
 | --- | --- |
@@ -214,14 +213,14 @@ Try “$watchpoint audit my Playwright suites and guide me through approvals” 
 
 ## Run the standalone demo
 
-Start at the root of the Watchpoint checkout with Node.js 22 or newer and npm. For a staged kit, use the [kit instructions](#stage-a-live-only-kit) and its bundled adapter instead.
+Start at the root of the Watchpoint checkout with Node.js 22 or newer and npm. For a staged kit, use the [kit instructions](#stage-a-private-kit) and its bundled adapter instead.
 
 ### Run the automated test
 
 Use a temporary npm project so the example can load Playwright from the working directory. Keep this shell open for the review steps.
 
 ```sh
-unset WP_VERIFY WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
+unset WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
 export WATCHPOINT="$PWD"
 export DEMO="$(mktemp -d)"
 cd "$DEMO"
@@ -231,9 +230,9 @@ PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium
 node "$WATCHPOINT/cli.cjs" --headless -- node "$WATCHPOINT/examples/pair.cjs"
 ```
 
-Expect `Headless publication verified` and exit code 0. The test checks that the reader starts with **Unpublished** and ends with the author's text. No desktop build is needed for this run.
+Expect `Headless publication verified` and exit code 0. The test checks that the reader starts with **Unpublished** and ends with the author's text.
 
-The next steps use the Chromium gallery. No native app build is required.
+The next steps use the Chromium gallery.
 
 ### Watch the same test
 
@@ -241,7 +240,6 @@ From the temporary project, launch the interactive walkthrough.
 
 ```sh
 cd "$DEMO"
-unset WP_VERIFY
 node "$WATCHPOINT/cli.cjs" -- node "$WATCHPOINT/examples/pair.cjs"
 ```
 
@@ -302,10 +300,10 @@ npm install --save-dev "$WATCHPOINT/packages/playwright"
 See [examples/pair.cjs](examples/pair.cjs) for how to share a CommonJS test body. The demo uses inline steps. The host supplies behavior files, approval keys and suite selection.
 
 - **Share the test body.** Put the actions and hard assertions in a function that receives pages by role and an awaited `stop` callback. Use a stable ID for each checkpoint so earlier findings still match after a wording change.
-- **For interactive review**, await `review({ chromium, roles, scenario, variant, output, profile, outline, sources, expect, testInfo }, journey)` and handle [deferred results](#connect-a-review-queue). The plan, source list, Playwright Test assertion function and test metadata are optional. Supply your project's Chromium driver and two unused paths inside a fresh private directory. The adapter creates both directories and supplies the live pages. Remove the profile in `finally` and retain the evidence.
-- **In unattended mode**, supply your usual isolated Playwright pages and a no-op stop function. Keep assertions outside the no-op. The CLI sets `WP_HEADLESS=1` and clears `WP_DESKTOP` for `--headless`. Select the ordinary automated path when `WP_DESKTOP` is absent. Handle [human-required cases](#human-work) before entering it.
+- **For interactive review**, await `review({ playwright, roles, scenario, variant, output, outline, sources, expect, testInfo }, journey)` and handle [deferred results](#connect-a-review-queue). The plan, source list, Playwright Test assertion function and test metadata are optional. Supply Playwright and an unused output path inside a fresh private directory. The adapter creates the evidence directory and supplies the live pages.
+- **In unattended mode**, supply your usual isolated Playwright pages and a no-op stop function. Keep assertions outside the no-op. The CLI sets `WP_HEADLESS=1` and clears `WP_LIVE` for `--headless`. Select the ordinary automated path when `WP_LIVE` is absent. Handle [human-required cases](#human-work) before entering it.
 
-For integrated reviews, the CLI sets `WP_LIVE=1`, `WP_DESKTOP=live` and `WP_BROWSER`. For direct calls use `review({ live: true, playwright, browserName: 'firefox', ...options }, journey)`. Pass the full Playwright module for managed cross-browser runs. Existing callers supplying only `chromium` can resolve other engines from the host project. Choose who creates the pages.
+For integrated reviews, the CLI sets `WP_LIVE=1` and `WP_BROWSER`. For direct calls use `review({ live: true, playwright, browserName: 'firefox', ...options }, journey)`. Pass the full Playwright module for managed cross-browser runs. Existing callers supplying only `chromium` can resolve other engines from the host project. Choose who creates the pages.
 
 - **Existing fixtures.** Pass `browser, attach: true, testInfo` and use your fixture's `page` inside the callback. Label its context with `stop.nameContext(page.context(), 'Reader')`. You retain ownership. For Chrome use a project with `use.channel: 'chrome'` or declare `browserChannel: 'chrome'` when supplying your own Chrome browser. See the [Playwright Test example](skills/watchpoint/examples/publish.spec.cjs).
 - **Managed roles.** Pass `roles: ['reader']` and optionally `contextOptions: { reader: { viewport: { width: 390, height: 844 } } }`. Each role gets an independent context. Additional pages and popups appear automatically. Use `stop.browser.newContext()` for additional participants and close any contexts you create.
@@ -374,7 +372,7 @@ Use a role declared for the journey. Await each update in order. Keep secrets, p
 To record the reviewer’s approval, wrap a command selecting **one exact test variant**. Use a private ignored directory per project and a stable key per variant. `SOURCE` must name an existing test source file. This uses the [included fixture](#connect-playwright) with the default Chromium project and a unique test title ending in `publish draft`. Adapt the selectors to the host. Check that the listing selects exactly one test before launching. One worker alone does not limit the number of tests.
 
 ```sh
-unset WP_VERIFY WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
+unset WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
 npx --no-install playwright test tests/publish.spec.cjs -g 'publish draft$' --list
 node "$WATCHPOINT/cli.cjs" --review .local-reviews publish.draft.chromium tests/publish.spec.cjs --live --browser chromium -- npx --no-install playwright test tests/publish.spec.cjs -g 'publish draft$' --workers=1 --retries=0
 ```
@@ -412,7 +410,7 @@ The CLI runs one command. The host selects variants, starts a fresh attempt for 
 
 ## Revisit a review
 
-When the reviewer asks to revisit a finding, rerun the same variant. After a reviewer submits a note or captures a pane, the adapter saves a private `replay.json` beside `review.md`. Pass that earlier run's absolute, canonical output directory as `previous` to `review`. Use a new output directory and a fresh profile. The adapter reruns setup, stops at matching findings, and keeps mandatory human steps. It checks the scenario, variant and checkpoint occurrence before presenting prior evidence. Each entry may include an optional `fix` string for the reviewer.
+When the reviewer asks to revisit a finding, rerun the same variant. After a reviewer submits a note or captures a pane, the adapter saves a private `replay.json` beside `review.md`. Pass that earlier run's absolute, canonical output directory as `previous` to `review`. Use a new output directory and fresh contexts. The adapter reruns setup, stops at matching findings, and keeps mandatory human steps. It checks the scenario, variant and checkpoint occurrence before presenting prior evidence. Each entry may include an optional `fix` string for the reviewer.
 
 Only use trusted local evidence. The file contains reviewer text and the names of successfully saved screenshots. Drafts stay in Markdown. A previous run with no submitted findings has no replay file. A failure that no longer occurs may leave a checkpoint unreachable, which the new report flags for review.
 
@@ -455,7 +453,7 @@ The [migration guide](docs/live-migration.md) covers existing launchers, old app
 
 ### Execution modes
 
-Next runs to the next checkpoint. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks stop playback. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_DESKTOP. The host owns worker count and timeouts.
+Next runs to the next checkpoint. Continue shows optional checkpoints without waiting. Pause at next returns to inspection at a checkpoint. Set `required: true` on a stop to force inspection. Recorded FAIL checks stop playback. Add `--continuous` before the launcher separator to start at full speed, or `--headless` to invoke the project's ordinary unattended command without WP_LIVE. The host owns worker count and timeouts.
 
 ### Human work
 
@@ -515,7 +513,7 @@ The [gallery](packages/playwright/gallery.cjs) displays live frames from the sel
 
 See [live browser verification](docs/live-verification.md) for the cross-browser matrix and the [migration check](docs/live-migration.md) for existing fixtures and handoffs.
 
-From the checkout root, run `node --test checks/*.test.cjs` for the browser-free suite. The [archived Mac probe](docs/embedded-probe.md) is for compatibility testing only.
+From the checkout root, run `node --test checks/*.test.cjs` for the browser-free suite.
 
 <details>
 <summary>Earlier Watchpoint walkthrough</summary>
@@ -525,9 +523,9 @@ From the checkout root, run `node --test checks/*.test.cjs` for the browser-free
 This example shows the original Mac prototype. Current reviews use the gallery shown above.
 </details>
 
-## Stage a live-only kit
+## Stage a private kit
 
-From the checkout, create a private kit without the embedded app or CEF SDK. In another disposable project with matching Playwright packages and Chromium installed, install the adapter and run the example.
+From the checkout, create a private kit. In another disposable project with matching Playwright packages and Chromium installed, install the adapter and run the example.
 
 ```sh
 export WATCHPOINT="$(mktemp -d)/kit"

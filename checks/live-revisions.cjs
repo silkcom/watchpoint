@@ -22,7 +22,7 @@ async function main(dir) {
     try {
       await review({
         chromium, live: true, viewerHeadless: true, outline: [step],
-        output, profile: output + '-profile', ...settings,
+        output, ...settings,
         onViewer(view) {
           timeout = setTimeout(() => view.close().catch(() => {}), 8000)
           if (!decision) return

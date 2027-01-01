@@ -83,7 +83,6 @@ async function verify(dir) {
         live: true,
         viewerHeadless: true,
         output,
-        profile: path.join(dir, 'profile'),
         onViewer(view) {
           view.setDefaultTimeout(5000)
           interaction = (async () => {

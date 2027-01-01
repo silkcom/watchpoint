@@ -10,9 +10,7 @@ for (const human of [false, true]) {
     'publishing example with ' + (human ? 'reviewer edit' : 'automatic text'),
     async (t) => {
       const options = await fixture(t)
-      const panes = (await options.chromium.connectOverCDP())
-        .contexts()[0]
-        .pages()
+      const panes = options.chromium.panes
       const article = { textContent: 'Unpublished' }
       for (const page of panes) {
         page.setContent = async () => {}

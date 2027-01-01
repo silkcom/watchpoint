@@ -34,7 +34,7 @@ const work = {
 
 test('headless and undeclared handoffs fail explicitly', async (t) => {
   await assert.rejects(
-    review({ humanRequired: true, desktop: null }, assert.fail),
+    review({ humanRequired: true, live: false }, assert.fail),
     /Unverified/,
   )
   const options = await fixture(t)

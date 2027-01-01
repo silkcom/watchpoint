@@ -20,7 +20,7 @@ async function managed(root, name) {
   try {
     await review({
       playwright, browserName: name, live: true, viewerHeadless: true,
-      output, profile: output + '-profile',
+      output,
       contextOptions: { Browser: { viewport: { width: 720, height: 480 } } },
       onViewer(page) {
         view = page
@@ -111,7 +111,7 @@ async function check(root) {
       if (!process.env.WP_LIVE) return journey()
       await review({
         playwright, browser, attach: true, testInfo,
-        output: testInfo.outputPath('report'), profile: testInfo.outputPath('profile'),
+        output: testInfo.outputPath('report'),
       }, async (_, stop) => {
         await journey()
         await stop({ id: 'loaded', title: 'Loaded', next: 'Finish' })

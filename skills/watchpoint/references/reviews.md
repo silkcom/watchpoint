@@ -3,7 +3,7 @@
 Use the host launcher when available. Otherwise run these commands from the host root. The [example](integration.md) assumes the default Chromium project. For multiple projects, add the same `--project=NAME` to discovery and execution. Match `browser` to the project. Include browser, project, roles and fixture in the stable key.
 
 ```sh
-unset WP_VERIFY WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
+unset WP_PREVIOUS WP_ASSISTED PRIOR_REVIEW
 dir=.local-reviews  # keep private and ignored
 browser=chromium
 key="publish.draft.$browser"

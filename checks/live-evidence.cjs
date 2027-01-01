@@ -13,7 +13,6 @@ async function main(dir) {
   let view
   const options = name => ({
     chromium, live: true, viewerHeadless: true,
-    profile: path.join(dir, name + '-profile'),
     output: path.join(dir, name),
     onViewer(page) {
       view = page

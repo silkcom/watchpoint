@@ -111,13 +111,8 @@ async function main() {
     path.join(await fs.realpath(os.tmpdir()), 'watchpoint-example-'),
   )
   const output = path.join(directory, 'evidence')
-  const profile = path.join(directory, 'profile')
   console.log('Evidence directory', output)
-  try {
-    await publish({ chromium, output, profile, previous }, human)
-  } finally {
-    await fs.rm(profile, { recursive: true, force: true })
-  }
+  await publish({ chromium, output, previous }, human)
 }
 if (require.main === module)
   main().catch(() => {

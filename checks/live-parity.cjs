@@ -64,7 +64,6 @@ async function verify(dir) {
       await interaction
       if (failure) throw failure
     }
-    await assert.rejects(fs.access(output + '-profile'), { code: 'ENOENT' })
     attempt.finish(true)
     assert.equal(state(...args).status, 'approved')
     const report = await fs.readFile(path.join(output, 'review.md'), 'utf8')

@@ -1,5 +1,3 @@
-const { openGallery } = require('./gallery.cjs')
-
 async function openLive({
   chromium, playwright, selection, browser: supplied, attach, contextOptions, viewerHeadless, onViewer,
   ids, names, planNotes, outline, previous,
@@ -12,6 +10,7 @@ async function openLive({
       Object.keys(contextOptions).some(id => attach || !ids.includes(id)))
     throw Error('contextOptions must match managed role IDs')
 
+  const { openGallery } = require('./gallery.cjs')
   const { createPanel } = require('./live-panel.cjs')
   const browser = supplied ?? await selection.launch(playwright ??
     (selection.engine === 'chromium' ? { chromium } :

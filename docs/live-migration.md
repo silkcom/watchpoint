@@ -7,7 +7,8 @@ Update the CLI and the host’s installed adapter together. If a project pins an
 - Plain review, `--review`, `--continuous` and `--target` now open the same gallery. Existing `--live` flags and the old `--live-only` staging flag remain valid.
 - `--watch` observes ordinary Playwright fixtures in the gallery without adding review stops. Use the adapter for failure inspection before teardown. `--headless` runs the ordinary command without a viewer.
 - Select one browser per run. Match `--browser` to the Playwright project. Chromium is the default. Firefox, WebKit and installed Chrome are supported. The viewer itself requires Chromium.
-- Use `WP_DESKTOP` as a truthy interactive marker only. Its value is `live`, never an executable path. Use `WP_LIVE` for live integrations and `WP_BROWSER` for the selected target. Remove old `WP_VERIFY` and `WP_ZOOM` settings. Display scaling follows the window size.
+- Use `WP_LIVE=1` for interactive reviews and `WP_BROWSER` for the selected target. The CLI still sets `WP_DESKTOP=live` for older integrations. Remove old `WP_VERIFY` and `WP_ZOOM` settings. Display scaling follows the window size.
+- Drop the `desktop` and `profile` options and any profile cleanup. Supply a fresh `output` path for evidence. Playwright manages browser contexts.
 - Keep the same actions and assertions. Attach existing fixtures with `browser, attach: true, testInfo` and a nonsecret [browser revision](live-revisions.md), or let Watchpoint create role contexts. Remove code that launches the old app or relies on its role URL fragments.
 - Existing gallery approvals retain their identity. An old embedded approval cannot approve a gallery run. Review the migrated variant once and use separate keys for each browser. Keep older evidence directories intact for replay. Live captures use page IDs, so read filenames from `replay.json`.
 

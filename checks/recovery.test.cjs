@@ -38,15 +38,10 @@ for (const decision of ['skip', 'end'])
     options.onDecision = (choice) => events.push(choice)
     await assert.rejects(
       review(options, async ({ author }, stop) => {
-        author.context = () => ({
-          newCDPSession: async () => ({
-            send: async () => {
-              events.push('capture')
-              return { data: 'YWJj' }
-            },
-            detach: async () => {},
-          }),
-        })
+        author.screenshot = async () => {
+          events.push('capture')
+          return Buffer.from('abc')
+        }
         if (decision === 'skip') throw original
         await stop.recover(
           { id: 'abort', title: 'Publish', next: 'Review' },
@@ -62,28 +57,9 @@ for (const decision of ['skip', 'end'])
     assert.match(await read(options), /investigate/)
   })
 
-test('unattended verification ends on failure without pretending a reviewer repaired it', async (t) => {
+test('headless runs cannot enter interactive recovery', async (t) => {
   const options = await fixture(t)
-  const original = Error('private')
-  const before = process.env.WP_VERIFY
-  process.env.WP_VERIFY = '1'
-  t.after(() => {
-    if (before === undefined) delete process.env.WP_VERIFY
-    else process.env.WP_VERIFY = before
-  })
-  await assert.rejects(
-    review(options, async (_, stop) => {
-      await stop.recover(
-        { id: 'repair', title: 'Publish draft', next: 'Verify' },
-        async () => {
-          throw original
-        },
-      )
-      assert.fail('must stop')
-    }),
-    (err) => err === original,
-  )
-  const report = await read(options)
-  assert.match(report, /Verification stopped on failure/)
-  assert.doesNotMatch(report, /repaired manually|Scenario complete|private/)
+  t.mock.method(options.chromium, 'launch', assert.fail)
+  await assert.rejects(review({ ...options, live: false }, assert.fail), /headless mode/)
+  assert.equal(options.chromium.launch.mock.callCount(), 0)
 })

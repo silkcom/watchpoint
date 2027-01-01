@@ -144,18 +144,11 @@ async function sessions(options = {}) {
         'evidence',
       )
       console.log('Evidence directory', output)
-      const owned = options.profile ? null : await fs.mkdtemp(path.join(os.tmpdir(), 'sessions-profile-'))
-      const profile = owned ? path.join(owned, 'profile') : options.profile
-      try {
-        return await review({
-          chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
-          output, ...options, profile,
-        }, run)
-      } finally {
-        if (owned) await fs.rm(owned, { recursive: true, force: true })
-      }
+      return await review({
+        chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
+        output, ...options,
+      }, run)
     }
-    if (process.env.WP_DESKTOP) throw Error('Use --live for this example')
     const browser = await chromium.launch({ args: ['--use-mock-keychain'] })
     try {
       const pages = {}

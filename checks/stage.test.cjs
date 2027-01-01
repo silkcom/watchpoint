@@ -7,22 +7,12 @@ const os = require('node:os')
 
 test(
   'stage a fresh private kit without local modules or evidence',
-  { skip: process.platform !== 'darwin' || process.arch !== 'arm64' },
+  { skip: process.platform === 'win32' },
   async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wp-stage-'))
     t.after(() => fs.rm(dir, { recursive: true, force: true }))
-    const app = path.join(dir, 'Demo.app')
     const kit = path.join(dir, 'kit')
-    await fs.mkdir(path.join(app, 'Contents/MacOS'), { recursive: true })
-    await fs.writeFile(path.join(app, 'Contents/MacOS/Watchpoint'), 'stub', {
-      mode: 0o700,
-    })
-    for (const name of ['LICENSE.txt', 'CREDITS.html'])
-      await fs.writeFile(path.join(dir, name), 'notice')
-    const stage = () =>
-      spawnSync('bash', [path.resolve(__dirname, '../stage.sh'), '--with-probe', kit], {
-        env: { ...process.env, CEF_SDK: dir, WATCHPOINT_APP: app },
-      })
+    const stage = () => spawnSync('bash', [path.resolve(__dirname, '../stage.sh'), kit])
     assert.equal(stage().status, 0)
     assert.notEqual(stage().status, 0)
     assert.equal((await fs.stat(kit)).mode & 0o777, 0o700)
@@ -63,7 +53,7 @@ test(
   },
 )
 
-test('stage a live-only kit without an embedded app or SDK', {
+test('stage gallery docs and examples in a clean environment', {
   skip: process.platform === 'win32',
 }, async t => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wp-live-stage-'))

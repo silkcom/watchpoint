@@ -72,7 +72,6 @@ const review =
   tracking &&
   !continuous &&
   !automatedOnly &&
-  !process.env.WP_VERIFY &&
   !target &&
   !process.env.WP_PREVIOUS &&
   require('./packages/playwright/approvals.cjs').begin(...tracking, headless)

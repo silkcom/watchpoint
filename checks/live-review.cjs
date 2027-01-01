@@ -12,7 +12,6 @@ async function main(dir) {
   const output = path.join(dir, 'review')
   const options = {
     chromium, expect, live: true, viewerHeadless: true, output,
-    profile: path.join(dir, 'profile'),
   }
   let view
   await review({
@@ -72,7 +71,7 @@ async function main(dir) {
 
   const replay = path.join(dir, 'replay')
   await review({
-    ...options, output: replay, profile: path.join(dir, 'replay-profile'),
+    ...options, output: replay,
     previous: {
       directory: await fs.realpath(output), scenario: 'default', variant: 'default',
       findings: [{ id: 'order', note: 'Final note', fix: '<b>Changed</b>' }],
@@ -98,7 +97,7 @@ async function main(dir) {
   let held
   let inspect
   const failed = review({
-    ...options, output: path.join(dir, 'failure'), profile: path.join(dir, 'failure-profile'),
+    ...options, output: path.join(dir, 'failure'),
     onViewer(view) {
       view.setDefaultTimeout(5000)
       inspect = (async () => {
@@ -122,7 +121,7 @@ async function main(dir) {
   assert.equal(held.isClosed(), true)
 
   await assert.rejects(review({
-    ...options, output: path.join(dir, 'interrupted'), profile: path.join(dir, 'interrupted-profile'),
+    ...options, output: path.join(dir, 'interrupted'),
     onViewer(page) { view = page },
   }, async (_, stop) => {
     const timer = setTimeout(() => view.close().catch(() => {}), 4000)
@@ -146,7 +145,7 @@ async function main(dir) {
   const crashOutput = path.join(dir, 'crash')
   let peer
   await assert.rejects(review({
-    ...options, output: crashOutput, profile: path.join(dir, 'crash-profile'),
+    ...options, output: crashOutput,
     roles: ['Buyer', 'Seller'],
     onViewer(page) {
       page.setDefaultTimeout(5000)
@@ -178,7 +177,7 @@ async function main(dir) {
   assert.equal(replayFailure.findings[0].note, 'Seller still online')
   await review({
     ...options, previous: await fs.realpath(crashOutput),
-    output: path.join(dir, 'fixed'), profile: path.join(dir, 'fixed-profile'),
+    output: path.join(dir, 'fixed'),
     onViewer(page) {
       inspect = (async () => {
         await page.getByText(/Previous note · Seller still online/).waitFor({ timeout: 3000 })
@@ -192,7 +191,7 @@ async function main(dir) {
   assert.equal(await inspect, undefined)
 
   await assert.rejects(review({
-    ...options, output: path.join(dir, 'skip'), profile: path.join(dir, 'skip-profile'),
+    ...options, output: path.join(dir, 'skip'),
     onViewer(page) {
       inspect = page.getByRole('button', { name: 'Skip test' })
         .click({ timeout: 3000 }).catch(async error => {
@@ -210,7 +209,7 @@ async function main(dir) {
 
   const recovery = Error('action failed')
   await assert.rejects(review({
-    ...options, output: path.join(dir, 'resume'), profile: path.join(dir, 'resume-profile'),
+    ...options, output: path.join(dir, 'resume'),
     onViewer(page) { view = page },
   }, async (_, stop) => {
     await Promise.all([
@@ -223,7 +222,7 @@ async function main(dir) {
   assert.match(await fs.readFile(path.join(dir, 'resume', 'review.md'), 'utf8'), /Retried checkout/)
 
   await assert.rejects(review({
-    ...options, output: path.join(dir, 'close'), profile: path.join(dir, 'close-profile'),
+    ...options, output: path.join(dir, 'close'),
     onViewer(page) { view = page },
   }, async (_, stop) => {
     await Promise.all([
@@ -238,7 +237,7 @@ async function main(dir) {
   process.env.WP_ASSISTED = '1'
   for (const id of ['watchpoint.approve', 'watchpoint.final', 'watchpoint.plan']) {
     await assert.rejects(review({
-      ...options, output: path.join(dir, id), profile: path.join(dir, id + '-profile'),
+      ...options, output: path.join(dir, id),
       outline: [{ id, title: 'Reserved step' }],
       onViewer(view) { return view.close() },
     }, () => {}), /Reserved checkpoint/)
@@ -246,7 +245,7 @@ async function main(dir) {
   const plan = path.join(dir, 'plan')
   let action
   const result = await review({
-    ...options, output: plan, profile: path.join(dir, 'plan-profile'),
+    ...options, output: plan,
     outline: [{ id: 'receipt', title: 'Receipt', then: 'A receipt is visible' }],
     onViewer(view) {
       view.setDefaultTimeout(5000)
@@ -275,7 +274,7 @@ async function main(dir) {
     const tracked = begin(path.join(dir, 'state'), 'tracked', __filename, false)
     process.env.WP_REVIEW_SESSION = tracked.session
     await review({
-      ...options, output: path.join(dir, decision), profile: path.join(dir, decision + '-profile'),
+      ...options, output: path.join(dir, decision),
       outline: [{ id: 'receipt', title: 'Receipt' }],
       onViewer(page) {
         view = page

@@ -6,7 +6,6 @@ const fs = require('node:fs/promises')
 const path = require('node:path')
 const { walkthrough, liveIdentity } = require('./approvals.cjs')
 const { browserTarget } = require('./browser.cjs')
-const { openEmbedded } = require('./embedded.cjs')
 
 const reserved = new Set(['watchpoint.approve', 'watchpoint.plan', 'watchpoint.final'])
 
@@ -32,10 +31,7 @@ async function review(
     browserChannel = testInfo?.project?.use?.channel,
     expect,
     output,
-    profile,
-    desktop,
-    live = process.env.WP_LIVE === '1' ||
-      (desktop === undefined && process.env.WP_HEADLESS !== '1'),
+    live = true,
     browser,
     browserRevision,
     attach = false,
@@ -59,21 +55,15 @@ async function review(
     console.error('Excluded human-required scenario', scenario, variant)
     return { excluded: true }
   }
-  if (!live && (attach || browser || browserName || Object.keys(contextOptions).length))
-    throw Error('Playwright contexts require live review')
-  const selection = live && browserTarget(browserName ?? process.env.WP_BROWSER ??
+  if (!live || process.env.WP_HEADLESS === '1')
+    throw Error(humanRequired ? 'Unverified human work in headless run' : 'Run the journey directly in headless mode')
+  const selection = browserTarget(browserName ?? process.env.WP_BROWSER ??
     browserChannel ?? browser?.browserType().name())
-  if (live && process.env.WP_BROWSER && selection.name !== process.env.WP_BROWSER)
+  if (process.env.WP_BROWSER && selection.name !== process.env.WP_BROWSER)
     throw Error('Browser selection conflicts with the Watchpoint run')
-  if (live && browser && (browser.browserType().name() !== selection.engine ||
+  if (browser && (browser.browserType().name() !== selection.engine ||
       browserChannel !== selection.channel))
     throw Error('Expected a matching ' + selection.label + ' browser fixture and channel')
-  if (live && process.env.WP_VERIFY)
-    throw Error('WP_VERIFY belongs to the embedded desktop only')
-  if (humanRequired && !live && !desktop)
-    throw Error('Unverified human work in headless run')
-  if (!live && (!desktop || !path.isAbsolute(desktop)))
-    throw Error('Launch through Watchpoint')
   if (!Array.isArray(roles) || !roles.length)
     throw Error('Expected at least one role')
   const ids = roles.map((role) => (typeof role === 'string' ? role : role?.id))
@@ -118,20 +108,19 @@ async function review(
     variant,
     attempt,
     pages: ids,
-    ...(live && { browser: selection.label }),
+    browser: selection.label,
   }
   const approval =
     process.env.WP_REVIEW_SESSION &&
     !target &&
-    !previous &&
-    process.env.WP_VERIFY !== '1'
+    !previous
       ? walkthrough(
           JSON.parse(process.env.WP_REVIEW_SESSION),
           JSON.stringify([
             scenario, variant, ids, names,
-            ...(live ? ['live', liveIdentity(ids, {
+            'live', liveIdentity(ids, {
               browser, attach, browserRevision, contextOptions, browserName: selection.name,
-            })] : []),
+            }),
           ]),
         )
       : null
@@ -142,7 +131,6 @@ async function review(
     lastActivity,
     expected
   await fs.mkdir(output, { mode: 0o700 })
-  await fs.mkdir(profile, { mode: 0o700 })
   const planNotes = path.resolve(output, 'plan-notes.json')
   const planFile = path.resolve(output, 'outline.json')
   const preview = approval?.preview
@@ -153,7 +141,7 @@ async function review(
   function rowsOf(steps) {
     return steps.map(({ id, occurrence, title, given, when, then }) => {
       const key = checkpointKey({ id, occurrence })
-      if (live && reserved.has(id)) throw Error('Reserved checkpoint: ' + id)
+      if (reserved.has(id)) throw Error('Reserved checkpoint: ' + id)
       if (planned.has(key)) throw Error('Duplicate outline step: ' + key)
       planned.set(key, { id, occurrence })
       return { key, title, given, when, then }
@@ -167,16 +155,12 @@ async function review(
       mode: 0o600,
       flag: 'wx',
     })
-  const session = live
-    ? await require('./live.cjs').openLive({
-        chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
-        ids, names, planNotes, previous,
-        outline: outline.map(({ id, occurrence, title, given, when, then }) =>
-          ({ key: checkpointKey({ id, occurrence }), title, given, when, then })),
-      })
-    : await openEmbedded({
-        desktop, chromium, profile, names, planNotes, initial, planFile, previous, identity,
-      })
+  const session = await require('./live.cjs').openLive({
+    chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
+    ids, names, planNotes, previous,
+    outline: outline.map(({ id, occurrence, title, given, when, then }) =>
+      ({ key: checkpointKey({ id, occurrence }), title, given, when, then })),
+  })
   let log, failed = false
   try {
     const { pages } = session
@@ -212,7 +196,7 @@ async function review(
       const result = await session.send(event, choices, log.draft)
       if ((type === 'progress' || type === 'running') && result.type === 'ack')
         return type === 'running' ? { selected: [], note: '' } : undefined
-      if (!choices.includes(result.type)) throw Error('Unsupported review decision')
+      if (!choices.includes(result.type) || !Array.isArray(result.selected)) throw Error('Unsupported review decision')
       if (type !== 'handoff') continuous = result.type === 'continue'
       return result
     }
@@ -250,7 +234,7 @@ async function review(
     ) {
       const key = checkpointKey({ id, occurrence })
       if (handoff && !humanRequired) throw Error('Undeclared human work')
-      if (!failure && (live ? reserved.has(id) : id === 'watchpoint.final' || id === 'watchpoint.approve'))
+      if (!failure && reserved.has(id))
         throw Error('Invalid checkpoint')
       if (
         seen.has(key) ||
@@ -316,15 +300,6 @@ async function review(
               ? '\nSupplied fix\n\n' + quote(finding.fix) + '\n'
               : ''),
         )
-      }
-      // An unattended smoke run cannot repair a failed action. Retain the
-      // failure checkpoint and propagate the original error without hanging.
-      if (
-        process.env.WP_VERIFY === '1' &&
-        ['failure', 'recovery'].includes(type)
-      ) {
-        await log.append('\nVerification stopped on failure.\n')
-        return 'end'
       }
       const timeout = type !== 'running' && testInfo?.timeout
       const started = performance.now()
@@ -394,7 +369,7 @@ async function review(
       terminating = false
     stop.recover = async ({ id, occurrence, title, next }, action) => {
       const key = checkpointKey({ id, occurrence })
-      if (id === 'watchpoint.final' || (live && reserved.has(id)) || seen.has(key))
+      if (reserved.has(id) || seen.has(key))
         throw Error('Invalid or duplicate recovery checkpoint')
       if (
         typeof action !== 'function' ||
@@ -478,10 +453,8 @@ async function review(
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - at))
       }
     }
-    if (live) {
-      stop.browser = session.browser
-      stop.nameContext = session.name
-    }
+    stop.browser = session.browser
+    stop.nameContext = session.name
     stop.trackSource = (file) => approval?.source(file)
     stop.expected = (text) => {
       expected = text
@@ -532,7 +505,7 @@ async function review(
       throw error
     } finally {
       // A corrected run may have no pending checks at the prior failure point.
-      if (returned && (pending.length || (live && prior.has('watchpoint.final'))))
+      if (returned && (pending.length || prior.has('watchpoint.final')))
         await stop(
           {
             id: 'watchpoint.final',

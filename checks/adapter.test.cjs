@@ -22,7 +22,7 @@ test('fresh stop replies alone advance the matching role pair', async (t) => {
   assert.doesNotMatch(report, /stale|duplicate/)
 })
 
-test('desktop disconnect prevents proceeding beyond the checkpoint', async (t) => {
+test('viewer disconnect prevents proceeding beyond the checkpoint', async (t) => {
   const options = await fixture(t)
   await assert.rejects(
     review(options, async (_, stop) => {
@@ -50,38 +50,25 @@ test('a malformed Next cannot release the scenario', async (t) => {
       })
       assert.fail('advanced')
     }),
-    /Unsupported desktop command/,
+    /Unsupported review decision/,
   )
 })
 
-test('third role capture survives navigation, reordering and another page closing', async (t) => {
+test('third role capture survives navigation and another page closing', async (t) => {
   const options = await fixture(t)
   options.roles.push('editor')
-  const panes = ['role2', 'role1', 'role0'].map((slot) => ({
-    url: () => 'about:blank#' + slot,
-    context: () => ({
-      newCDPSession: async () => ({
-        send: async () => ({ data: Buffer.from(slot).toString('base64') }),
-        detach: async () => {},
-      }),
-    }),
-  }))
-  options.chromium.connectOverCDP = async () => ({
-    contexts: () => [{ pages: () => panes }],
-    close: async () => {},
-  })
   await review(options, async ({ editor, reader }, stop) => {
     editor.url = reader.url = () => 'about:blank'
     reader.isClosed = () => true
     await stop({ id: 'third', title: 'Review', checks: [], next: 'End' })
   })
   assert.equal(
-    await fs.readFile(path.join(options.output, 'third-editor.png'), 'utf8'),
+    await fs.readFile(path.join(options.output, 'third-p3.png'), 'utf8'),
     'role2',
   )
   assert.deepEqual(
     (await fs.readdir(options.output)).filter((f) => f.endsWith('.png')),
-    ['third-editor.png'],
+    ['third-p3.png'],
   )
 })
 
@@ -187,7 +174,7 @@ test('uninstrumented errors escape after a terminal stop', async (t) => {
   assert.match(report, /Decision — skip/)
 })
 
-test('six named panes attach by slot regardless of discovery order', async (t) => {
+test('six named panes receive their own pages', async (t) => {
   const options = await fixture(t)
   options.roles = [
     { id: 'accountOwner', name: 'Owner, East' },
@@ -197,13 +184,7 @@ test('six named panes attach by slot regardless of discovery order', async (t) =
     'QA',
     'Support',
   ]
-  const panes = options.roles.map((_, i) => ({
-    url: () => 'about:blank#role' + i,
-  }))
-  options.chromium.connectOverCDP = async () => ({
-    contexts: () => [{ pages: () => [...panes].reverse() }],
-    close: async () => {},
-  })
+  const panes = options.chromium.panes
   await review(options, async (pages, stop) => {
     assert.equal(pages.accountOwner, panes[0])
     assert.equal(pages.Support, panes[5])
@@ -225,25 +206,20 @@ test('a closed selection preserves the note and remaining captures before resumi
   const read = () => fs.readFile(path.join(options.output, 'review.md'), 'utf8')
   await review(options, async ({ author, reader }, stop) => {
     author.isClosed = () => true
-    reader.context = () => ({
-      newCDPSession: async () => ({
-        send: async () => {
-          assert.match(await read(), /    both/)
-          return { data: 'YWJj' }
-        },
-        detach: async () => {},
-      }),
-    })
+    reader.screenshot = async () => {
+      assert.match(await read(), /    both/)
+      return Buffer.from('abc')
+    }
     await stop({ id: 'both', title: 'Visible', next: 'Hide' })
     const report = await read()
-    assert.match(report, /Capture failed.*author/)
-    assert.match(report, /!\[reader\]\(both-reader.png\)/)
+    assert.match(report, /Capture failed.*p1.*page closed/)
+    assert.match(report, /!\[p2\]\(both-p2.png\)/)
     const saved = JSON.parse(
       await fs.readFile(path.join(options.output, 'replay.json'), 'utf8'),
     )
-    assert.deepEqual(saved.findings.at(-1).screenshots, ['both-reader.png'])
+    assert.deepEqual(saved.findings.at(-1).screenshots, ['both-p2.png'])
     assert.equal(
-      await fs.readFile(path.join(options.output, 'both-reader.png'), 'utf8'),
+      await fs.readFile(path.join(options.output, 'both-p2.png'), 'utf8'),
       'abc',
     )
   })

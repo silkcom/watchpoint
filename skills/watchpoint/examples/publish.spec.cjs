@@ -40,23 +40,18 @@ async function live({ playwright, browser, page }, testInfo) {
   const step = await readStep()
   const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'review-'))
   const output = path.join(root, 'evidence')
-  const profile = path.join(root, 'profile')
   console.log('Evidence directory', output)
-  try {
-    const result = await review({
-      playwright, expect, testInfo, output, profile,
-      browser, attach: true, browserRevision: 'publish-fixture-v1',
-      scenario: 'publish', variant: 'draft', roles: ['author'],
-      outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
-    }, (_, stop) => {
-      stop.nameContext(page.context(), 'author')
-      return publish({ author: page }, stop, step)
-    })
-    if (result?.requested || result?.excluded)
-      test.skip(true, 'Review deferred or excluded')
-  } finally {
-    await fs.rm(profile, { recursive: true, force: true })
-  }
+  const result = await review({
+    playwright, expect, testInfo, output,
+    browser, attach: true, browserRevision: 'publish-fixture-v1',
+    scenario: 'publish', variant: 'draft', roles: ['author'],
+    outline: [step], previous: process.env.PRIOR_REVIEW || undefined,
+  }, (_, stop) => {
+    stop.nameContext(page.context(), 'author')
+    return publish({ author: page }, stop, step)
+  })
+  if (result?.requested || result?.excluded)
+    test.skip(true, 'Review deferred or excluded')
 }
 
-test('publish draft', process.env.WP_DESKTOP ? live : automated)
+test('publish draft', process.env.WP_LIVE === '1' ? live : automated)
