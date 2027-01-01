@@ -4,6 +4,7 @@ const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { walkthrough, liveIdentity } = require('./approvals.cjs')
 const { openEmbedded } = require('./embedded.cjs')
 
 // Page.screenshot adds a CSS-pixel clip which pads zoomed CEF panes in black.
@@ -43,6 +44,7 @@ async function review(
     desktop = process.env.WP_DESKTOP,
     live = process.env.WP_LIVE === '1',
     browser,
+    browserRevision,
     attach = false,
     contextOptions = {},
     viewerHeadless = false,
@@ -122,9 +124,14 @@ async function review(
     !target &&
     !previous &&
     process.env.WP_VERIFY !== '1'
-      ? require('./approvals.cjs').walkthrough(
+      ? walkthrough(
           JSON.parse(process.env.WP_REVIEW_SESSION),
-          JSON.stringify([scenario, variant, ids, names, ...(live ? ['live'] : [])]),
+          JSON.stringify([
+            scenario, variant, ids, names,
+            ...(live ? ['live', liveIdentity(ids, {
+              browser, attach, browserRevision, contextOptions,
+            })] : []),
+          ]),
         )
       : null
   const assisted = process.env.WP_ASSISTED === '1'
