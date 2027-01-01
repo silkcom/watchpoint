@@ -7,8 +7,14 @@ const tracking = tracked && input.splice(0, 4).slice(1)
 const filter = input.indexOf('--automated-only')
 const automatedOnly = filter >= 0 && filter < input.indexOf('--')
 if (automatedOnly) input.splice(filter, 1)
+const live = input[0] === '--live'
+if (live) input.shift()
 const headless = input[0] === '--headless'
 const continuous = input[0] === '--continuous'
+if (live && headless) {
+  console.error('Choose --live or --headless')
+  process.exit(2)
+}
 if (headless || continuous) input.shift()
 let target
 if (
@@ -34,7 +40,7 @@ if (
 const [separator, command, ...args] = input
 if (separator !== '--' || !command) {
   console.error(
-    'Usage: node cli.cjs [--review directory key source] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
+    'Usage: node cli.cjs [--review directory key source] [--live] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
   )
   process.exit(2)
 }
@@ -56,7 +62,8 @@ const child = spawn(command, args, {
     WP_TARGET: target,
     WP_AUTOMATED_ONLY: automatedOnly ? '1' : undefined,
     WP_CONTINUOUS: continuous ? '1' : undefined,
-    WP_DESKTOP: headless
+    WP_LIVE: live ? '1' : undefined,
+    WP_DESKTOP: live ? 'live' : headless
       ? undefined
       : path.resolve(
           __dirname,

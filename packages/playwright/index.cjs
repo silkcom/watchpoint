@@ -2,22 +2,9 @@ const { priorFindings, loadPrevious } = require('./previous.cjs')
 const { report } = require('./report.cjs')
 const { assertions } = require('./evidence.cjs')
 const { randomUUID } = require('node:crypto')
-const { spawn } = require('node:child_process')
-const { once } = require('node:events')
 const fs = require('node:fs/promises')
-const net = require('node:net')
 const path = require('node:path')
-const { createInterface } = require('node:readline')
-const { setTimeout: delay } = require('node:timers/promises')
-
-async function openPort() {
-  const listener = net.createServer()
-  listener.listen(0, '127.0.0.1')
-  await once(listener, 'listening')
-  const { port } = listener.address()
-  await new Promise((resolve) => listener.close(resolve))
-  return port
-}
+const { openEmbedded } = require('./embedded.cjs')
 
 // Page.screenshot adds a CSS-pixel clip which pads zoomed CEF panes in black.
 async function capturePane(page) {
@@ -54,6 +41,12 @@ async function review(
     output,
     profile,
     desktop = process.env.WP_DESKTOP,
+    live = process.env.WP_LIVE === '1',
+    browser,
+    attach = false,
+    contextOptions = {},
+    viewerHeadless = false,
+    onViewer,
     scenario = 'default',
     source = scenario,
     outline = [],
@@ -71,9 +64,13 @@ async function review(
     console.error('Excluded human-required scenario', scenario, variant)
     return { excluded: true }
   }
-  if (humanRequired && !desktop)
+  if (!live && (attach || browser || Object.keys(contextOptions).length))
+    throw Error('Playwright contexts require live review')
+  if (live && process.env.WP_VERIFY)
+    throw Error('WP_VERIFY belongs to the embedded desktop only')
+  if (humanRequired && !live && !desktop)
     throw Error('Unverified human work in headless run')
-  if (!desktop || !path.isAbsolute(desktop))
+  if (!live && (!desktop || !path.isAbsolute(desktop)))
     throw Error('Launch through Watchpoint')
   if (!Array.isArray(roles) || !roles.length)
     throw Error('Expected at least one role')
@@ -127,7 +124,7 @@ async function review(
     process.env.WP_VERIFY !== '1'
       ? require('./approvals.cjs').walkthrough(
           JSON.parse(process.env.WP_REVIEW_SESSION),
-          JSON.stringify([scenario, variant, ids, names]),
+          JSON.stringify([scenario, variant, ids, names, ...(live ? ['live'] : [])]),
         )
       : null
   const assisted = process.env.WP_ASSISTED === '1'
@@ -161,52 +158,17 @@ async function review(
       mode: 0o600,
       flag: 'wx',
     })
-  const port = await openPort()
-  const endpoint = 'http://127.0.0.1:' + port
-  const app = spawn(desktop, [], {
-    env: {
-      HOME: process.env.HOME,
-      TMPDIR: process.env.TMPDIR,
-      WP_PROFILE: path.resolve(profile),
-      WP_ROLES: names.join('\n'),
-      WP_PORT: String(port),
-      WP_PLAN_NOTES: planNotes,
-      WP_OUTLINE: initial.length ? planFile : undefined,
-      WP_PRIOR: previous?.directory,
-      WP_PANEL: '1',
-      ...(process.env.WP_VERIFY === '1' ? { WP_VERIFY: '1' } : {}),
-      ...(process.env.WP_ZOOM ? { WP_ZOOM: process.env.WP_ZOOM } : {}),
-    },
-    stdio: ['pipe', 'pipe', 'ignore'],
-  })
-  const ended = once(app, 'close').catch(() => [null])
-  app.stdin.on('error', () => app.stdout.destroy())
-  const lines = createInterface({ input: app.stdout })[Symbol.asyncIterator]()
-  let log,
-    browser,
-    failed = false
+  const session = live
+    ? await require('./live.cjs').openLive({
+        chromium, browser, attach, contextOptions, viewerHeadless, onViewer,
+        ids, names, planNotes, initial, previous,
+      })
+    : await openEmbedded({
+        desktop, chromium, profile, names, planNotes, initial, planFile, previous, identity,
+      })
+  let log, failed = false
   try {
-    for (let i = 0; i < 100; i++) {
-      if (!app.pid || app.exitCode !== null || app.signalCode)
-        throw Error('Desktop exited before attachment')
-      const targets = await fetch(endpoint + '/json/list')
-        .then((r) => r.json())
-        .catch(() => [])
-      if (
-        targets.filter((t) => t.type === 'page').length ===
-        identity.pages.length
-      )
-        break
-      await delay(100)
-    }
-    browser = await chromium.connectOverCDP(endpoint, { timeout: 10000 })
-    const panes = browser.contexts().flatMap((c) => c.pages())
-    const pages = {}
-    for (const [index, role] of identity.pages.entries()) {
-      const slot = 'role' + index
-      pages[role] = panes.find((p) => p.url() === 'about:blank#' + slot)
-      if (!pages[role]) throw Error('Missing ' + role + ' pane')
-    }
+    const { pages } = session
     log = await report(output, identity, source)
     let seeking = !!target
     const seen = new Set()
@@ -229,58 +191,17 @@ async function review(
             handoff: ['finished'],
           }[type] ?? ['next', 'continue']
       sequence++
-      const line =
-        JSON.stringify({
-          ...identity,
-          outline,
-          canRequest: canRequest || undefined,
-          assisted: (canRequest && assisted) || undefined,
-          previous,
-          type,
-          sequence,
-          occurrence,
-          id,
-          title,
-          checks,
-          next,
-        }) + '\n'
-      if (Buffer.byteLength(line) > 65536) throw Error('Checkpoint too large')
-      app.stdin.write(line)
-      let result
-      while (true) {
-        const reply = await lines.next()
-        if (reply.done) throw Error('Review interrupted')
-        result = JSON.parse(reply.value)
-        if (
-          result?.version === 1 &&
-          typeof result.run === 'string' &&
-          (result.run !== identity.run || result.sequence < sequence)
-        )
-          continue
-        if (
-          (type === 'progress' || type === 'running') &&
-          result?.type === 'ack' &&
-          result.version === 1 &&
-          result.run === identity.run &&
-          result.sequence === sequence
-        )
-          return type === 'running' ? { selected: [], note: '' } : undefined
-        if (
-          type === 'progress' ||
-          result?.version !== 1 ||
-          (result.type !== 'draft' && !choices.includes(result.type)) ||
-          (result.broken !== undefined &&
-            (typeof result.broken !== 'boolean' ||
-              (result.broken && !previous))) ||
-          typeof result.note !== 'string' ||
-          !Array.isArray(result.selected)
-        )
-          throw Error('Unsupported desktop command')
-        if (result.run !== identity.run || result.sequence !== sequence)
-          throw Error('Unexpected desktop sequence')
-        if (result.type !== 'draft') break
-        await log.draft(result.note)
+      const event = {
+        ...identity,
+        outline,
+        canRequest: canRequest || undefined,
+        assisted: (canRequest && assisted) || undefined,
+        previous, type, sequence, occurrence, id, title, checks, next,
       }
+      const result = await session.send(event, choices, log.draft)
+      if ((type === 'progress' || type === 'running') && result.type === 'ack')
+        return type === 'running' ? { selected: [], note: '' } : undefined
+      if (!choices.includes(result.type)) throw Error('Unsupported review decision')
       if (type !== 'handoff') continuous = result.type === 'continue'
       return result
     }
@@ -552,6 +473,10 @@ async function review(
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - at))
       }
     }
+    if (live) {
+      stop.browser = session.browser
+      stop.name = session.name
+    }
     stop.trackSource = (file) => approval?.source(file)
     stop.expected = (text) => {
       expected = text
@@ -644,29 +569,12 @@ async function review(
         'approval',
       )
     }
-    if (
-      app.exitCode !== null ||
-      app.signalCode ||
-      app.stdout.readableEnded ||
-      browser.isConnected?.() === false
-    )
-      throw Error('Review interrupted')
+    await session.check()
   } catch (error) {
     failed = true
     throw error
   } finally {
-    await browser?.close().catch(() => {})
-    app.stdin.end()
-    const result = await Promise.race([
-      ended,
-      delay(14000, null, { ref: false }),
-    ])
-    if (!result) {
-      app.kill('SIGKILL')
-      await ended
-    }
-    if (!failed && (!result || result[0] !== 0))
-      throw Error('Watchpoint did not exit cleanly')
+    await session.close(failed)
   }
   if (planned.size) {
     const notes = JSON.parse(
