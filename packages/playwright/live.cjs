@@ -36,7 +36,7 @@ async function openLive({
   try {
     gallery = await openGallery({ browser, chromium, headless: viewerHeadless })
     panel = await createPanel({
-      view: gallery.view, planNotes, initial, previousDirectory: previous?.directory,
+      browser, view: gallery.view, planNotes, initial, previousDirectory: previous?.directory,
     })
     const pages = {}
     if (!attach) {
