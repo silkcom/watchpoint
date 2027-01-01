@@ -13,24 +13,13 @@ function installPanel(initial) {
     return item
   }
 
-  const notes = new Map()
-  function outline(parent, rows, update) {
+  let planNote = ''
+  function outline(parent, rows) {
     for (const row of rows) {
       const step = add(parent, 'div', '', 'step')
       add(step, 'strong', row.title)
       for (const field of ['given', 'when', 'then']) {
         if (row[field]) add(step, 'p', field.toUpperCase() + ' · ' + row[field])
-      }
-      if (!update) continue
-      const note = add(step, 'textarea')
-      note.setAttribute('aria-label', 'Plan note for ' + row.title)
-      note.placeholder = 'Add a plan note…'
-      note.rows = 1
-      note.oninput = () => {
-        if (note.value.trim()) notes.set(row.key, note.value)
-        else notes.delete(row.key)
-        update()
-        window.saveReview([...notes])
       }
     }
   }
@@ -120,10 +109,22 @@ function installPanel(initial) {
     }
     const requests = []
     function update() {
-      for (const button of requests) button.disabled = !notes.size
+      for (const button of requests) button.disabled = !planNote.trim()
     }
     if (event.outline) {
-      outline(detail, event.outline, update)
+      outline(detail, event.outline)
+      const label = add(actions, 'label', 'Plan feedback')
+      label.htmlFor = 'plan-note'
+      const note = add(actions, 'textarea')
+      note.id = 'plan-note'
+      note.rows = 5
+      note.placeholder = 'Leave one note about the whole plan…'
+      note.value = planNote
+      note.oninput = () => {
+        planNote = note.value
+        update()
+        window.saveReview(planNote)
+      }
     } else if (event.type !== 'approval') {
       feedback = add(actions, 'textarea')
       feedback.placeholder = 'Add feedback…'
@@ -162,7 +163,7 @@ function installPanel(initial) {
         const button = add(buttons, 'button', labels[type])
         if (type === 'fixNow' || type === 'request') requests.push(button)
         button.onclick = () => {
-          if (event.outline) window.saveReview([...notes])
+          if (event.outline) window.saveReview(planNote)
           document.body.classList.remove('review')
           closures.disconnect()
           gallery.onchange = null
@@ -195,7 +196,7 @@ async function createPanel({ view, browser, planNotes, outline, previousDirector
     #panel h2 { margin:4px 0 8px; font-size:17px }
     #panel p { margin:4px 0; line-height:1.45 }
     #panel .step { border-top:1px solid #393d43; padding:12px 0; margin-top:8px }
-    #panel .step textarea { margin-top:8px }
+    #plan-note { max-height:18vh }
     #panel .next { color:#afb5bf }
     #panel .fail { color:#ffada6 }
     #panel .actions { flex:1 1 275px; align-self:flex-start; position:sticky; top:0; background:#1a1c20 }
@@ -207,8 +208,8 @@ async function createPanel({ view, browser, planNotes, outline, previousDirector
     #panel button:disabled { opacity:.45; cursor:default }
     #panel button:hover { filter:brightness(1.2) }
   ` })
-  async function savePlan(entries) {
-    await fs.writeFile(planNotes + '.tmp', JSON.stringify(Object.fromEntries(entries)), {
+  async function savePlan(note) {
+    await fs.writeFile(planNotes + '.tmp', JSON.stringify({ note }), {
       mode: 0o600, flag: 'wx',
     })
     await fs.rename(planNotes + '.tmp', planNotes)

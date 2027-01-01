@@ -391,11 +391,11 @@ Supply the **complete outline** to `review()` on every tracked run. The adapter 
 | Reviewer choice | What happens |
 | --- | --- |
 | **Start** | The scenario callback begins. The launcher may already have created fixtures and blank browser panes. |
-| **Request fixes** | Enter a nonblank step note to enable this choice. Submit to save the notes and skip the scenario. A queue can move directly to the next test. |
+| **Request fixes** | Enter one note about the whole plan to enable this choice. Submit to save the note and skip the scenario. A queue can move directly to the next test. |
 | **Fix now** | An assisted queue can hold this place while the agent revises and verifies the same test, then show it again before proceeding. |
 | **Later** after running | Keep the test pending. For replay, leave the note on the affected checkpoint before advancing to the approval screen. A note alone does not cancel an explicit approval. |
 
-Step notes autosave in private `plan-notes.json`. A clean finish merges them with checkpoint notes in `review.md` and `replay.json`. After an interruption, check the autosaved file too. Keep private evidence outside version control.
+The **Plan feedback** box stays beside the steps as you scroll. Talk through the whole plan in one note. Watchpoint autosaves it in private `plan-notes.json`. On completion, `review.md` and `replay.json` keep it separate from checkpoint feedback. Replay shows the plan note before the test begins. After an interruption, check the autosaved file too. Keep private evidence outside version control.
 
 ### Connect a review queue
 

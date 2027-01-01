@@ -134,7 +134,8 @@ async function review(
   const planNotes = path.resolve(output, 'plan-notes.json')
   const planFile = path.resolve(output, 'outline.json')
   const preview = approval?.preview
-  const planned = new Map()
+  const replayPlan = prior.has('watchpoint.plan')
+  const planned = new Set()
   function trackReferences(steps) {
     if (approval) for (const { ref } of steps) if (ref) approval.source(ref)
   }
@@ -143,7 +144,7 @@ async function review(
       const key = checkpointKey({ id, occurrence })
       if (reserved.has(id)) throw Error('Reserved checkpoint: ' + id)
       if (planned.has(key)) throw Error('Duplicate outline step: ' + key)
-      planned.set(key, { id, occurrence })
+      planned.add(key)
       return { key, title, given, when, then }
     })
   }
@@ -155,11 +156,12 @@ async function review(
       mode: 0o600,
       flag: 'wx',
     })
+  const planRows = outline.map(({ id, occurrence, title, given, when, then }) =>
+    ({ key: checkpointKey({ id, occurrence }), title, given, when, then }))
   const session = await require('./live.cjs').openLive({
     chromium, playwright, selection, browser, attach, contextOptions, viewerHeadless, onViewer,
     ids, names, planNotes, previous,
-    outline: outline.map(({ id, occurrence, title, given, when, then }) =>
-      ({ key: checkpointKey({ id, occurrence }), title, given, when, then })),
+    outline: planRows,
   })
   let log, failed = false
   try {
@@ -409,7 +411,8 @@ async function review(
       cursor = 0
     stop.plan = async (steps) => {
       trackReferences(steps)
-      if (!preview) return
+      const previousPlan = prior.get('watchpoint.plan')
+      if (!preview && !previousPlan) return
       if (initial.length) {
         for (const step of steps) {
           const plannedStep = initial[cursor++]
@@ -427,8 +430,9 @@ async function review(
         steps.filter((step) => !planned.has(checkpointKey(step))),
       )
       if (started && !additions.length) return
-      const rows = started ? additions : [...initial, ...additions]
-      if (!rows.length) return
+      const rows = previousPlan ? planRows
+        : started ? additions : [...initial, ...additions]
+      if (!rows.length && !previousPlan) return
       const timeout = testInfo?.timeout
       const at = performance.now()
       if (timeout) testInfo.setTimeout(0)
@@ -438,13 +442,20 @@ async function review(
           id: 'watchpoint.plan',
           title: scenario + ' · ' + variant + ' — Review the plan',
           checks: [
-            initial.length
+            initial.length && !started
               ? 'Start to run. Add a note to request fixes and skip this test.'
-              : 'Add notes beside any step. Choose Start when ready.',
+              : 'Choose Start when ready.',
           ],
-          next: rows[0].title,
+          previous: previousPlan,
+          next: rows[0]?.title,
           outline: rows,
         })
+        if (previousPlan) {
+          prior.delete('watchpoint.plan')
+          await log.append('\nPrevious plan note\n\n    ' +
+            previousPlan.note.replace(/\r\n?|\n/g, '\n    ') + '\n' +
+            (choice.broken ? '\nStill broken — [plan](' + previousPlan.href + ')\n' : ''))
+        }
         if (choice.type !== 'next') request = choice.type
         started = !request
         inStop = false
@@ -478,7 +489,7 @@ async function review(
     stop.forRole = (role) => (actual, text) => stop.expect(role, actual, text)
     let returned = false
     try {
-      if (initial.length) await stop.plan([])
+      if (initial.length || replayPlan) await stop.plan([])
       if (!request) {
         await run(pages, stop)
         returned = true
@@ -532,7 +543,7 @@ async function review(
         await log.append('\nNo inspection checkpoints reached.\n')
     }
     if (recovered) throw recovered.error
-    if (started && [...planned.keys()].some((key) => !seen.has(key)))
+    if (started && [...planned].some((key) => !seen.has(key)))
       throw Error('Review outline contains unvisited checkpoints')
     if (approval && seen.size && !incomplete && approval.needsReview) {
       await stop(
@@ -555,24 +566,16 @@ async function review(
   } finally {
     await session.close(failed)
   }
-  if (planned.size) {
-    const notes = JSON.parse(
+  if (planned.size || replayPlan) {
+    const { note } = JSON.parse(
       await fs.readFile(planNotes, 'utf8').catch((error) => {
         if (error.code === 'ENOENT') return '{}'
         throw error
       }),
     )
-    for (const [key, step] of planned) {
-      const note = notes[key]?.trim()
-      if (!note) continue
-      await log.append(
-        '\nPlan note — ' +
-          key +
-          '\n\n    ' +
-          note.replace(/\n/g, '\n    ') +
-          '\n',
-      )
-      await log.finding({ ...step, note, screenshots: [] })
+    if (note?.trim()) {
+      await log.append('\n## Plan feedback\n\n    ' + note.trim().replace(/\r\n?|\n/g, '\n    ') + '\n')
+      await log.finding({ id: 'watchpoint.plan', note, screenshots: [] })
     }
   }
   if (request) {

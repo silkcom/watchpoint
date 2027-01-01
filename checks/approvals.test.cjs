@@ -102,7 +102,7 @@ test('review revisions limit stops and changed helper code invalidates approval'
   assert.equal(open().walk.visit('a', 1), false)
 })
 
-test('preview covers multiple groups, preserves per-step notes and waits for verification', async (t) => {
+test('preview covers multiple groups, preserves one plan note and waits for verification', async (t) => {
   const options = await fixture(t)
   const dir = path.dirname(options.output)
   const source = path.join(dir, 'case.js')
@@ -134,11 +134,11 @@ test('preview covers multiple groups, preserves per-step notes and waits for ver
   const replay = JSON.parse(
     fs.readFileSync(path.join(options.output, 'replay.json')),
   )
-  assert.equal(replay.findings.filter((x) => x.id === 'second').length, 1)
-  assert.match(
-    replay.findings.find((x) => x.id === 'second').note,
-    /preview note/,
-  )
+  assert.deepEqual(replay.findings, [
+    { id: 'first', note: 'first', screenshots: [] },
+    { id: 'second', note: 'second', screenshots: [] },
+    { id: 'watchpoint.plan', note: 'preview note', screenshots: [] },
+  ])
   assert.equal(state(...args).noted, true)
   const repeat = begin(...args, false)
   process.env.WP_REVIEW_SESSION = repeat.session
@@ -199,3 +199,22 @@ for (const mode of ['request', 'fixNow'])
       assert.equal(state(...args).ready, true)
     },
   )
+
+test('closing a plan preserves the latest draft without starting the test', async t => {
+  const options = await fixture(t)
+  const dir = path.dirname(options.output)
+  const attempt = begin(dir, 'interrupted', __filename, false)
+  const before = process.env.WP_REVIEW_SESSION
+  process.env.WP_REVIEW_SESSION = attempt.session
+  t.after(() => {
+    if (before === undefined) delete process.env.WP_REVIEW_SESSION
+    else process.env.WP_REVIEW_SESSION = before
+  })
+  const outline = [{ id: 'interrupt', title: 'First' }, { id: 'next', title: 'Second' }]
+  await assert.rejects(review({ ...options, outline }, assert.fail), /Review interrupted/)
+  attempt.finish(false)
+  const file = path.join(options.output, 'plan-notes.json')
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { note: 'Cover both users' })
+  assert.equal(fs.statSync(file).mode & 0o077, 0)
+  assert.equal(state(dir, 'interrupted', __filename).status, 'failed')
+})

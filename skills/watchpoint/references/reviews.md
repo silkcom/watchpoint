@@ -25,6 +25,7 @@ Repeat the status command after exit. Replace `--live --browser "$browser"` with
 
 Use the inventory as the queue. Run the status command for each row before and after review. Keep the same working directory, source spelling, key and private directory across attempts. Record evidence paths separately. On resume, reread each status. The live browser configuration is checked inside `review()`, so a saved approval alone cannot establish a match.
 
+- **Plan feedback** — Read the single note for the whole plan (`watchpoint.plan` in replay). Keep checkpoint feedback separate.
 - **Failed or interrupted** — Stop and inspect `review.md`, `plan-notes.json` and logs. Keep the failure visible.
 - **Deferred** — Check this even for `new`. Map `requested` and `excluded` results to runner skips. Later and Request fixes leave work pending. Collect feedback and continue. Only enable `WP_ASSISTED=1` with a monitored queue that holds `fixNow` until the same case returns. Tell the reviewer when monitoring ends.
 - **New or changed** — Queue a tracked live review. After corrections verify the exact automated case headlessly, then show it again. Check the current revision even if `ready` is true. Human tasks and deferrals without notes can return directly to review.

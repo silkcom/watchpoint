@@ -246,14 +246,21 @@ async function main(dir) {
   let action
   const result = await review({
     ...options, output: plan,
-    outline: [{ id: 'receipt', title: 'Receipt', then: 'A receipt is visible' }],
+    outline: [
+      { id: 'receipt', title: 'Receipt', then: 'A receipt is visible' },
+      { id: 'archive', title: 'Archive receipt' },
+    ],
     onViewer(view) {
       view.setDefaultTimeout(5000)
       action = (async () => {
         await view.getByText(/A receipt is visible/).waitFor()
         const fix = view.getByRole('button', { name: 'Fix now' })
         assert.equal(await fix.isDisabled(), true)
-        const note = view.getByLabel('Plan note for Receipt')
+        await view.getByText('Archive receipt').waitFor()
+        assert.equal(await view.locator('#panel').getByRole('textbox').count(), 1)
+        const note = view.getByLabel('Plan feedback')
+        await note.fill('    ')
+        assert.equal(await fix.isDisabled(), true)
         await note.fill('Old note')
         await note.fill('Add a timestamp')
         await fix.click()
@@ -266,9 +273,39 @@ async function main(dir) {
   assert.equal(await action, undefined)
   assert.deepEqual(result, { requested: 'fixNow' })
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(plan, 'plan-notes.json'))),
-    { receipt: 'Add a timestamp' })
+    { note: 'Add a timestamp' })
   assert.match(await fs.readFile(path.join(plan, 'review.md'), 'utf8'), /Add a timestamp/)
   session.finish(true)
+  delete process.env.WP_REVIEW_SESSION
+  const replayPlan = path.join(dir, 'replay-plan')
+  await review({
+    ...options, output: replayPlan, previous: await fs.realpath(plan),
+    outline: [{ id: 'receipt', title: 'Updated receipt' }],
+    onViewer(page) {
+      page.setDefaultTimeout(5000)
+      action = (async () => {
+        await page.getByText('Previous note · Add a timestamp').waitFor()
+        await page.getByText('Updated receipt', { exact: true }).waitFor()
+        assert.equal(await page.getByRole('button', { name: 'Request fixes' }).count(), 0)
+        await page.getByLabel('Plan feedback').fill('Plan response')
+        await page.getByRole('button', { name: 'Start' }).click()
+        const feedback = page.getByLabel('Feedback', { exact: true })
+        await feedback.fill('Checkpoint response')
+        await page.getByRole('button', { name: 'Next', exact: true }).click()
+      })().catch(async error => {
+        console.error(error)
+        await page.close()
+        return error
+      })
+    },
+  }, async (_, stop) => {
+    await stop({ id: 'receipt', title: 'Receipt', next: 'Finish' })
+  })
+  assert.equal(await action, undefined)
+  const saved = JSON.parse(await fs.readFile(path.join(replayPlan, 'replay.json')))
+  assert.deepEqual(saved.findings.map(({ id, note }) => [id, note]), [
+    ['receipt', 'Checkpoint response'], ['watchpoint.plan', 'Plan response'],
+  ])
 
   for (const decision of ['Later', 'Approve']) {
     const tracked = begin(path.join(dir, 'state'), 'tracked', __filename, false)

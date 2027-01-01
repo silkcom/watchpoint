@@ -28,13 +28,19 @@ function panel(records) {
       return reply('ack')
     }
     if (event.id === 'watchpoint.plan') {
+      if (event.outline[0].key === 'interrupt') {
+        view.saveReview('First draft')
+        view.saveReview('Cover both users')
+        view.emit('close')
+        return
+      }
       if (event.outline[0].key === 'revision') {
         assert.equal(event.canRequest, true)
-        view.saveReview([['revision', 'Please add persistence']])
+        view.saveReview('Please add persistence')
         return reply(event.assisted ? 'fixNow' : 'request')
       }
       assert.deepEqual(event.outline.map(row => row.key), ['first', 'second'])
-      view.saveReview([['second', 'preview note']])
+      view.saveReview('preview note')
       return reply('next')
     }
     if (event.type === 'approval') {
