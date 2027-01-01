@@ -2,6 +2,15 @@
 const { spawn } = require('node:child_process')
 const path = require('node:path')
 const input = process.argv.slice(2)
+if (input[0] === '--watch' && input[1] === '--' && input[2]) {
+  require('./packages/playwright/watch.cjs').watch(input[2], input.slice(3))
+    .then(code => { process.exitCode = code })
+    .catch(error => {
+      console.error(error.message)
+      process.exitCode = 1
+    })
+  return
+}
 const tracked = input[0] === '--review' && input.indexOf('--') >= 4
 const tracking = tracked && input.splice(0, 4).slice(1)
 const filter = input.indexOf('--automated-only')
@@ -34,7 +43,7 @@ if (
 const [separator, command, ...args] = input
 if (separator !== '--' || !command) {
   console.error(
-    'Usage: node cli.cjs [--review directory key source] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
+    'Usage: node cli.cjs --watch -- command [args...]\n       node cli.cjs [--review directory key source] [--headless|--continuous|--target scenario variant id [occurrence]] [--automated-only] -- command [args...]',
   )
   process.exit(2)
 }
