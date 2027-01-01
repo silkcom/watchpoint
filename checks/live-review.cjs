@@ -125,6 +125,78 @@ async function main(dir) {
     }
   }), /Review interrupted/)
 
+  async function crashPage(page) {
+    const session = await page.context().newCDPSession(page)
+    const crashed = page.waitForEvent('crash', { timeout: 3000 })
+    session.send('Page.crash').catch(() => {})
+    await crashed
+  }
+  const crash = Error('Original checkout error')
+  const crashOutput = path.join(dir, 'crash')
+  let peer
+  await assert.rejects(review({
+    ...options, output: crashOutput, profile: path.join(dir, 'crash-profile'),
+    roles: ['Buyer', 'Seller'],
+    onViewer(page) {
+      page.setDefaultTimeout(5000)
+      inspect = (async () => {
+        await page.getByText('Live stream unavailable').waitFor()
+        await page.getByText(/FAIL — scenario stopped/).waitFor()
+        await page.locator('[data-id=p2] canvas').click()
+        await peer.waitForFunction(() => window.clicked, null, { timeout: 2000 })
+        await page.locator('[data-id=p2]').getByLabel('Include in feedback').check()
+        await page.getByLabel('Feedback', { exact: true }).fill('Seller still online')
+        await page.getByRole('button', { name: 'End run' }).click()
+      })().catch(async error => {
+        await page.close().catch(() => {})
+        return error
+      })
+    },
+  }, async ({ Buyer, Seller }) => {
+    peer = Seller
+    await Seller.setContent('<script>document.onclick = () => window.clicked = true</script>')
+    await crashPage(Buyer)
+    throw crash
+  }), error => error === crash)
+  assert.equal(await inspect, undefined)
+  const crashReport = await fs.readFile(path.join(crashOutput, 'review.md'), 'utf8')
+  assert.match(crashReport, /Seller still online/)
+  assert.match(crashReport, /watchpoint.final-p2.png/)
+
+  const replayFailure = JSON.parse(await fs.readFile(path.join(crashOutput, 'replay.json')))
+  assert.equal(replayFailure.findings[0].note, 'Seller still online')
+  await review({
+    ...options, previous: await fs.realpath(crashOutput),
+    output: path.join(dir, 'fixed'), profile: path.join(dir, 'fixed-profile'),
+    onViewer(page) {
+      inspect = (async () => {
+        await page.getByText(/Previous note · Seller still online/).waitFor({ timeout: 3000 })
+        await page.getByRole('button', { name: 'Next', exact: true }).click()
+      })().catch(async error => {
+        await page.close().catch(() => {})
+        return error
+      })
+    },
+  }, async () => {})
+  assert.equal(await inspect, undefined)
+
+  await assert.rejects(review({
+    ...options, output: path.join(dir, 'skip'), profile: path.join(dir, 'skip-profile'),
+    onViewer(page) {
+      inspect = page.getByRole('button', { name: 'Skip test' })
+        .click({ timeout: 3000 }).catch(async error => {
+          await page.close().catch(() => {})
+          return error
+        })
+    },
+  }, async ({ Browser }, stop) => {
+    await stop.recover({ id: 'retry', title: 'Retry', next: 'Check' }, async () => {
+      await crashPage(Browser)
+      throw crash
+    })
+  }), error => error === crash)
+  assert.equal(await inspect, undefined)
+
   const recovery = Error('action failed')
   await assert.rejects(review({
     ...options, output: path.join(dir, 'resume'), profile: path.join(dir, 'resume-profile'),
@@ -153,6 +225,13 @@ async function main(dir) {
   const session = begin(path.join(dir, 'state'), 'example', __filename, false)
   process.env.WP_REVIEW_SESSION = session.session
   process.env.WP_ASSISTED = '1'
+  for (const id of ['watchpoint.approve', 'watchpoint.final', 'watchpoint.plan']) {
+    await assert.rejects(review({
+      ...options, output: path.join(dir, id), profile: path.join(dir, id + '-profile'),
+      outline: [{ id, title: 'Reserved step' }],
+      onViewer(view) { return view.close() },
+    }, () => {}), /Reserved checkpoint/)
+  }
   const plan = path.join(dir, 'plan')
   let action
   const result = await review({
@@ -195,6 +274,8 @@ async function main(dir) {
           await view.getByRole('button', { name: 'Next', exact: true }).click()
           await view.getByRole('button', { name: 'Later' }).waitFor()
           await view.getByRole('button', { name: 'Approve' }).waitFor()
+          assert.equal(await view.getByLabel('Feedback', { exact: true }).count(), 0)
+          assert.equal(await view.getByRole('checkbox').count(), 0)
           await view.getByRole('button', { name: decision }).click()
         })().catch(async error => {
           console.error(error)

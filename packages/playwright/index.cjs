@@ -7,19 +7,7 @@ const path = require('node:path')
 const { walkthrough, liveIdentity } = require('./approvals.cjs')
 const { openEmbedded } = require('./embedded.cjs')
 
-// Page.screenshot adds a CSS-pixel clip which pads zoomed CEF panes in black.
-async function capturePane(page) {
-  const session = await page.context().newCDPSession(page)
-  try {
-    const { data } = await session.send('Page.captureScreenshot', {
-      format: 'png',
-      fromSurface: true,
-    })
-    return Buffer.from(data, 'base64')
-  } finally {
-    await session.detach()
-  }
-}
+const reserved = new Set(['watchpoint.approve', 'watchpoint.plan', 'watchpoint.final'])
 
 function checkpointKey({ id, occurrence }) {
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id))
@@ -152,6 +140,7 @@ async function review(
   function rowsOf(steps) {
     return steps.map(({ id, occurrence, title, given, when, then }) => {
       const key = checkpointKey({ id, occurrence })
+      if (live && reserved.has(id)) throw Error('Reserved checkpoint: ' + id)
       if (planned.has(key)) throw Error('Duplicate outline step: ' + key)
       planned.set(key, { id, occurrence })
       return { key, title, given, when, then }
@@ -246,10 +235,7 @@ async function review(
     ) {
       const key = checkpointKey({ id, occurrence })
       if (handoff && !humanRequired) throw Error('Undeclared human work')
-      if (
-        (id === 'watchpoint.final' || id === 'watchpoint.approve') &&
-        !failure
-      )
+      if (!failure && (live ? reserved.has(id) : id === 'watchpoint.final' || id === 'watchpoint.approve'))
         throw Error('Invalid checkpoint')
       if (
         seen.has(key) ||
@@ -343,15 +329,7 @@ async function review(
           testInfo.setTimeout(timeout + Math.ceil(performance.now() - started))
       }
       if (type === 'approval') decision = result.type
-      const { selected } = result
-      if (
-        selected.some(
-          (i) => live
-            ? typeof i !== 'string' || !/^p[1-9]\d*$/.test(i)
-            : !Number.isInteger(i) || i < 0 || i >= identity.pages.length,
-        )
-      )
-        throw Error('Unsupported capture selection')
+      const captures = session.captures(result.selected)
       await log.decision(result)
       if (finding) {
         if (result.broken)
@@ -363,12 +341,7 @@ async function review(
       if (handoff)
         await log.append('\nFinished — reviewer confirmed completion.\n')
       const screenshots = []
-      const captures = live
-        ? selected
-        : identity.pages.filter((_, index) => selected.includes(index))
-      for (const role of captures) {
-        const record = live && session.records.get(role)
-        const page = live ? record?.page : pages[role]
+      for (const { role, record, capture, closed } of captures) {
         if (record) {
           const label = String(record.name).replace(/[\r\n]/g, ' ')
           await log.append(
@@ -378,17 +351,11 @@ async function review(
         }
         const name = key + '-' + role + '.png'
         try {
-          if (!page || page.isClosed?.()) throw Error('Closed page')
-          await fs.writeFile(
-            path.join(output, name),
-            live
-              ? await page.screenshot({ type: 'png', timeout: 8000 })
-              : await capturePane(page),
-            { mode: 0o600, flag: 'wx' },
-          )
+          await fs.writeFile(path.join(output, name), await capture(), {
+            mode: 0o600, flag: 'wx',
+          })
         } catch {
-          const closed = live && (!page || page.isClosed())
-          const warning = 'Capture failed for ' + role + (closed ? ' — page closed' : '')
+          const warning = 'Capture failed for ' + role + (closed?.() ? ' — page closed' : '')
           console.warn(warning)
           await log.append('\n' + warning + '\n')
           continue
@@ -412,7 +379,7 @@ async function review(
       terminating = false
     stop.recover = async ({ id, occurrence, title, next }, action) => {
       const key = checkpointKey({ id, occurrence })
-      if (id === 'watchpoint.final' || seen.has(key))
+      if (id === 'watchpoint.final' || (live && reserved.has(id)) || seen.has(key))
         throw Error('Invalid or duplicate recovery checkpoint')
       if (
         typeof action !== 'function' ||
@@ -549,11 +516,12 @@ async function review(
       }
       throw error
     } finally {
-      if (returned && pending.length)
+      // A corrected run may have no pending checks at the prior failure point.
+      if (returned && (pending.length || (live && prior.has('watchpoint.final'))))
         await stop(
           {
             id: 'watchpoint.final',
-            title: 'Remaining checks',
+            title: pending.length ? 'Remaining checks' : 'Review previous failure',
             next: 'Teardown',
           },
           'final',

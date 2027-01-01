@@ -23,29 +23,21 @@ async function main() {
       })
     `)
     const cli = require.resolve('../cli.cjs')
-    const { stderr } = await run(process.execPath, [
-      cli, '--watch', '--', process.execPath, require.resolve('@playwright/test/cli', {
-        paths: [root],
-      }), 'test', '--workers=1',
+    const test = require.resolve('@playwright/test/cli', { paths: [root] })
+    const watch = (...args) => run(process.execPath, [
+      cli, '--watch', '--', process.execPath, test, 'test', '--workers=1', ...args,
     ], { cwd: root, timeout: 30000 })
+    const { stderr } = await watch()
     assert.match(stderr, /Watchpoint observed 1 page/)
     // A bound Chromium endpoint otherwise accepts a Firefox client and
     // Playwright reports a passing Firefox run backed by Chromium.
-    await assert.rejects(run(process.execPath, [
-      cli, '--watch', '--', process.execPath, require.resolve('@playwright/test/cli', {
-        paths: [root],
-      }), 'test', '--workers=1', '--browser=firefox',
-    ], { cwd: root, timeout: 15000 }), error => {
+    await assert.rejects(watch('--browser=firefox'), error => {
       assert.match(error.stderr, /requires Chromium/)
       return true
     })
     await fs.writeFile(path.join(root, 'playwright.config.cjs'),
       "module.exports = { use: { channel: 'chrome' } }")
-    await assert.rejects(run(process.execPath, [
-      cli, '--watch', '--', process.execPath, require.resolve('@playwright/test/cli', {
-        paths: [root],
-      }), 'test', '--workers=1',
-    ], { cwd: root, timeout: 15000 }), error => {
+    await assert.rejects(watch(), error => {
       assert.match(error.stderr, /custom browser channel/)
       return true
     })

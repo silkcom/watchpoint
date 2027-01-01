@@ -67,6 +67,7 @@ const outline = [
 ]
 
 async function journey(origin, { desk, phone, second }, stop) {
+  await stop.plan?.([outline[0]])
   const pages = [desk, phone, second]
   await Promise.all(pages.map((page, i) => page.goto(origin + (i === 1 ? '/jo' : '/alex'))))
   const greeting = page => page.locator('h1').innerText()
@@ -90,11 +91,13 @@ async function journey(origin, { desk, phone, second }, stop) {
   const heading = () => phone.locator('h2').innerText()
   assert.equal(await heading(), 'River trail')
   await stop({ ...outline[0], checks: [outline[0].then], next: 'Close details and disconnect Jo.' })
+  await stop.plan?.([outline[1]])
   await details.close()
   const ping = page => page.evaluate(() => fetch('/ping').then(r => r.text(), () => 'offline'))
   await phone.context().setOffline(true)
   assert.deepEqual(await Promise.all(pages.map(ping)), ['online', 'offline', 'online'])
   await stop({ ...outline[1], checks: [outline[1].then], next: 'Reconnect, pause and resume phone scripts.' })
+  await stop.plan?.([outline[2]])
   await phone.context().setOffline(false)
   // Visible Chromium targets can ignore Page.setWebLifecycleState('frozen').
   // Require positive confirmation that scripts paused and resumed instead.
@@ -138,10 +141,16 @@ async function sessions(options = {}) {
         'evidence',
       )
       console.log('Evidence directory', output)
-      return await review({
-        chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
-        output, profile: output + '-profile', ...options,
-      }, run)
+      const owned = options.profile ? null : await fs.mkdtemp(path.join(os.tmpdir(), 'sessions-profile-'))
+      const profile = owned ? path.join(owned, 'profile') : options.profile
+      try {
+        return await review({
+          chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
+          output, ...options, profile,
+        }, run)
+      } finally {
+        if (owned) await fs.rm(owned, { recursive: true, force: true })
+      }
     }
     if (process.env.WP_DESKTOP) throw Error('Use --live for this example')
     const browser = await chromium.launch({ args: ['--use-mock-keychain'] })

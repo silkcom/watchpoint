@@ -28,10 +28,10 @@ async function openLive({
     }
     if (problem && !failed) throw problem
   }
-  async function check() {
+  async function check(options) {
     if (!browser.isConnected() || gallery.view.isClosed())
       throw Error('Review interrupted')
-    await gallery.ready()
+    await gallery.ready(options)
   }
   try {
     gallery = await openGallery({ browser, chromium, headless: viewerHeadless })
@@ -51,11 +51,27 @@ async function openLive({
     }
     await onViewer?.(gallery.view)
     return {
-      pages, browser, name: gallery.name, records: gallery.records, check, close,
+      pages, browser, name: gallery.name, check, close,
+      captures(selected) {
+        return selected.map(role => {
+          if (typeof role !== 'string' || !/^p[1-9]\d*$/.test(role))
+            throw Error('Unsupported capture selection')
+          const record = gallery.records.get(role)
+          const closed = () => !record || record.page.isClosed()
+          return {
+            role, record, closed,
+            capture() {
+              if (closed()) throw Error('Closed page')
+              return record.page.screenshot({ type: 'png', timeout: 8000 })
+            },
+          }
+        })
+      },
       async send(event, choices, onDraft) {
-        await check()
+        const allowUnavailable = ['failure', 'recovery'].includes(event.type)
+        await check({ allowUnavailable })
         const result = await panel.send(event, choices, onDraft)
-        if (result.type !== 'ack') await gallery.ready({ flushInput: true })
+        if (result.type !== 'ack') await check({ flushInput: true, allowUnavailable })
         return result
       },
     }
