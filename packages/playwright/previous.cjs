@@ -57,7 +57,7 @@ async function priorFindings({ directory, findings }, keyFor, output) {
         throw Error('Expected private local evidence')
       await privatePath(path.join(directory, name))
     }
-    prior.set(key, { note, screenshots, fix: fix?.trim() || undefined, href })
+    prior.set(key, { note, screenshots: [...screenshots], fix: fix?.trim() || undefined, href })
   }
   return prior
 }
@@ -71,4 +71,18 @@ async function loadPrevious(directory) {
   return { directory, scenario, variant, findings }
 }
 
-module.exports = { priorFindings, loadPrevious }
+async function readPreviousImage(directory, name) {
+  await privatePath(directory, true)
+  if (path.basename(name) !== name || !name.endsWith('.png'))
+    throw Error('Expected private local evidence')
+  const file = path.join(directory, name)
+  await privatePath(file)
+  const handle = await fs.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW)
+  try {
+    return await handle.readFile('base64')
+  } finally {
+    await handle.close()
+  }
+}
+
+module.exports = { priorFindings, loadPrevious, readPreviousImage }
