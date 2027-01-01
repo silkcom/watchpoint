@@ -4,7 +4,8 @@ const fs = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
 const { promisify } = require('node:util')
-const { chromium } = require('@playwright/test')
+const host = { paths: [process.cwd()] }
+const { chromium } = require(require.resolve('playwright', host))
 const { bindBrowser, observeBrowser } = require('../packages/playwright/observe.cjs')
 
 const spec = `
@@ -41,9 +42,9 @@ async function check(browser, dir) {
   await fs.writeFile(path.join(dir, 'playwright.config.cjs'), `
     module.exports = { use: { connectOptions: { wsEndpoint: process.env.ENDPOINT } } }
   `)
-  const testDir = path.dirname(require.resolve('@playwright/test/package.json'))
+  const testDir = path.dirname(require.resolve('@playwright/test/package.json', host))
   await promisify(execFile)(process.execPath, [
-    require.resolve('@playwright/test/cli'), 'test', '--workers=1', '--timeout=10000',
+    require.resolve('@playwright/test/cli', host), 'test', '--workers=1', '--timeout=10000',
   ], {
     cwd: dir,
     env: { ...process.env, ENDPOINT: endpoint, NODE_PATH: path.resolve(testDir, '../..') },
