@@ -151,7 +151,9 @@ A waiting checkpoint is normal. Inspect the process, logs and report before rela
 
 ### Optional Codex skill
 
-Agents can follow [the Watchpoint skill](skills/watchpoint/SKILL.md) directly. To install for Codex from this checkout on macOS, link the folder once from the repository root. Keep the checkout in place.
+The [Watchpoint skill](skills/watchpoint/SKILL.md) links to [onboarding](skills/watchpoint/references/onboarding.md), a [runnable behavior file and Playwright test](skills/watchpoint/references/integration.md), and [approval and replay commands](skills/watchpoint/references/reviews.md). Keep the entire skill folder together.
+
+To install for Codex from this checkout on macOS, link the folder once from the repository root. Keep the checkout in place.
 
 ```sh
 skills="${CODEX_HOME:-$HOME/.codex}/skills"
@@ -161,7 +163,7 @@ if [ ! -e "$skills/watchpoint" ] && [ ! -L "$skills/watchpoint" ]; then
 fi
 ```
 
-Try “$watchpoint walk me through the publishing example” or “$watchpoint replay the first note from this review directory” in a session that sees the skill.
+Try “$watchpoint audit my Playwright suites and guide me through approvals” or “$watchpoint replay the first note from this review directory” in a session that sees the skill.
 
 ## Run the standalone demo
 

@@ -26,6 +26,21 @@ test(
     assert.equal(stage().status, 0)
     assert.notEqual(stage().status, 0)
     assert.equal((await fs.stat(kit)).mode & 0o777, 0o700)
+    const skill = path.join(kit, 'skills/watchpoint')
+    for (const resource of [
+      'SKILL.md', 'references/onboarding.md', 'references/integration.md',
+      'references/reviews.md', 'examples/publish.behavior.md', 'examples/publish.spec.cjs',
+    ]) {
+      assert.deepEqual(
+        await fs.readFile(path.join(skill, resource)),
+        await fs.readFile(path.join(__dirname, '../skills/watchpoint', resource)),
+      )
+    }
+    const status = spawnSync(process.execPath, [
+      path.join(skill, 'scripts/status.cjs'), 'reviews', 'publish.draft', 'publish.spec.cjs',
+    ], { cwd: dir, env: {}, encoding: 'utf8' })
+    assert.equal(status.status, 0, status.stderr)
+    assert.equal(JSON.parse(status.stdout).status, 'new')
     const entries = spawnSync('tar', ['tzf', path.join(kit, 'adapter.tgz')], {
       encoding: 'utf8',
     }).stdout
