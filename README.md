@@ -1,12 +1,12 @@
 # Watchpoint
 
-Watchpoint gives you a human view of **AI-written Playwright tests**. Step through a test in a live browser and decide whether it checks what you intended before you run it unattended. When the app changes, return to the step that needs attention.
+Watchpoint gives you a human view of **AI-written Playwright tests**. Step through a test in a live browser and decide whether it checks what you intended before you run it unattended. Once you approve a test, it runs automatically until it fails or the test itself changes.
 
 You discuss the behavior with your AI coding agent. The agent writes the walkthrough and the Playwright test, runs it and revises it based on your feedback. **You decide what the app should do and whether the test proves it.** Watchpoint shows you the live test and records your review. Keep the conversation in your usual AI chat.
 
 ## Watch a Playwright test
 
-**One gallery for every interactive run.** Launch an [integrated test](#connect-playwright) for checkpoints, notes and failure inspection. Add [approval tracking](#review-once-run-automatically) when the reviewer is ready. For an unchanged Playwright Test fixture, use `--watch` to see the same gallery while the runner controls playback.
+Every interactive run opens the Playwright gallery in a browser window. If you used the old Mac app, [update the CLI and adapter together](docs/live-migration.md). Launch an [integrated test](#connect-playwright) for checkpoints, notes and failure inspection. Add [approval tracking](#review-once-run-automatically) when the reviewer is ready. For an unchanged Playwright Test fixture, use `--watch` to see the same gallery while the runner controls playback.
 
 Choose **one browser per run**. Every participant uses it, even when one is on a phone and another is on a desktop. The gallery runs in a separate Chromium window. Its header and the review report identify the browser under test.
 
@@ -105,7 +105,7 @@ You can review the whole feature in one sitting. Watchpoint records approval sep
 
 > **You** — We replaced the editor. Run the affected suites, explain the failures and walk me through everything that needs fresh approval.
 
-The agent runs the tests headlessly and compares failures with the last approved behaviors.
+The agent runs each case [headlessly with its existing review key](#review-once-run-automatically) so Watchpoint records failures. The agent then compares the failures with the last approved behaviors.
 
 | What the agent finds | What happens next |
 | --- | --- |
@@ -113,15 +113,22 @@ The agent runs the tests headlessly and compares failures with the last approved
 | Publishing now requires an editor’s approval. | You confirm the new requirement. The agent revises the behavior file first, then rewrites the affected tests. |
 | The reader lost the title again. | The agent reports a regression and preserves the assertion while the app is fixed. |
 
-The agent reruns the affected suites, checks for missing or skipped cases and queues the revised tests for your approval. Ask it to include workflows that still pass but whose requirements changed. If only the app changed, the agent can open an untracked walkthrough so you can inspect a previously approved test again.
+The agent reruns the affected suites, checks for missing or skipped cases and queues failed or revised tests for your approval. Ask it to include workflows that still pass but whose requirements changed. If only the app changed, the agent can open an untracked walkthrough so you can inspect a previously approved test again.
 
 ### What approval means
 
 Your agreement in chat guides what the agent writes. Choosing **Approve** in a tracked Watchpoint review records your acceptance of that test variant after the command succeeds. Choose **Later** to keep it pending. A passing headless run never grants approval.
 
-**An approval stays valid until the test changes or fails.** Updating the application, rebuilding it, changing browser settings or editing another test in the same file leaves the approval in place. A failure puts that tracked case back in the review queue. A passing rerun verifies the fix. The reviewer still needs to approve it again.
+Watchpoint tracks each test variant separately. If one case in a suite fails, you can review that case again while the others keep their approvals.
 
-On subsequent tracked runs, approved checkpoints advance automatically. Failures and required human tasks still pause playback. For routine unattended testing, the agent runs the same actions and assertions headlessly.
+| What happened | What you’ll see on the next tracked review |
+| --- | --- |
+| The app was rebuilt, browser settings changed or another test in the same file was edited | Approved checkpoints advance automatically. Required human tasks still pause. |
+| The agent added, removed, reordered or revised a step | Watchpoint compares the plan and checkpoints with your last approval and asks you to review the change. |
+| The test failed, even if a later run passed | You review the repaired test and choose whether to approve it again. |
+| You closed the viewer without a test failure | Your previous approval still stands. |
+
+If the agent changes an assertion without changing the plan, it should update that step’s [revision](docs/live-revisions.md). Watchpoint uses the declared steps and revisions to identify test changes.
 
 [Try the example](#try-the-publishing-example) · [Agent quick start](#agent-quick-start) · [Integrate a test](#integrate-a-test) · [Track approvals](#review-once-run-automatically) · [Platform support](#platform-support)
 
@@ -129,9 +136,9 @@ On subsequent tracked runs, approved checkpoints advance automatically. Failures
 
 | Moment | What to do |
 | --- | --- |
-| Before the first action | If the project supplies a full review plan, read the steps and expected results. Choose **Start** or [request a correction](#plan-corrections). |
+| Before the first action | Read the steps and expected results together. Use **Plan feedback** for one note about the whole plan. Choose **Start** or [request a correction](#plan-corrections). |
 | While the test runs | Use **Plan & activity** to look back at the steps and recent checks. **Focus** enlarges one page. **Gallery** restores the grid. |
-| At a checkpoint | Compare the checks with the live pages. Add a note about the product or the test. Tick the checkbox on each pane you want captured when you advance. **Next** clears the displayed interval and runs to the next stop. |
+| At a checkpoint | Compare the checks with the live pages. Add a note about the product or the test. Tick the checkbox on each pane you want captured when you advance. **Next** saves your feedback and runs to the next stop. |
 | During playback | **Continue** plays through optional checks. **Pause at next** stops at the next checkpoint. Ask the agent for an untracked run to step through every approved checkpoint. |
 | At a human task | Follow the instructions in the named pane, then choose **Finished**. The test should verify the result. The notes field is for feedback. |
 | At a failure | Read what was being attempted. Only a [recoverable step](#failure-recovery) can continue after a manual correction. Describe what you did so the agent can reproduce it. |
@@ -379,7 +386,7 @@ npx --no-install playwright test tests/publish.spec.cjs -g 'publish draft$' --li
 node "$WATCHPOINT/cli.cjs" --review .local-reviews publish.draft.chromium tests/publish.spec.cjs --live --browser chromium -- npx --no-install playwright test tests/publish.spec.cjs -g 'publish draft$' --workers=1 --retries=0
 ```
 
-Keep the key unique across roles, fixtures and human versus automated variants. Use the same working directory on every run. The host supplies Playwright, fixtures, browser restrictions, the role list and checkpoint calls. Approval records a person’s review of the test. A passing run only establishes that its assertions succeeded. The command must fail on a failed test. Avoid retries or soft skips that hide failures from the command exit code.
+Keep the key unique across roles, fixtures and human versus automated variants. Use the same working directory on every run. The host supplies Playwright, fixtures, browser restrictions, the role list and checkpoint calls. Approval records a person’s review of the test. Watchpoint reads the exit status of the tracked command. Run builds and unrelated setup separately so their failures don’t send a passing test back for review. The command must fail on a failed test. Avoid retries or soft skips that hide failures from the command exit code.
 
 - Let the reviewer step through the first walkthrough and choose **Approve** or **Later**. Only a clean command exit saves an explicit acceptance. A note alone does not defer approval.
 - Repeat the same command to advance through approved checkpoints automatically. Required handoffs and failures still stop in the gallery. Replace `--live --browser chromium` with `--headless` to record exit status without interactive review. Use separate untracked commands for replay, targeting, continuous playback, automated-only filtering and diagnostic checks.
