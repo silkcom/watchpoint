@@ -24,7 +24,7 @@ const contextOptions = {
 function serve(req, res) {
   res.setHeader('Cache-Control', 'no-store')
   if (req.url === '/ping') return res.end('online')
-  const login = { '/alex': 'Alex', '/jo': 'Jo' }[req.url]
+  const login = new Map([['/alex', 'Alex'], ['/jo', 'Jo']]).get(req.url)
   if (login) res.setHeader('Set-Cookie', 'user=' + login + '; HttpOnly; Path=/')
   const user = login || (/user=(Alex|Jo)/.exec(req.headers.cookie)?.[1] ?? 'Guest')
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -62,7 +62,7 @@ const outline = [
     then: 'Alex can still reach the server.' },
   { id: 'resume', title: 'Jo returns to the same trip',
     given: 'The phone reconnects.',
-    when: 'The page freezes and resumes.',
+    when: 'Page scripts pause and resume.',
     then: 'Jo still sees River trail and can reach the server.' },
 ]
 
@@ -94,14 +94,21 @@ async function journey(origin, { desk, phone, second }, stop) {
   const ping = page => page.evaluate(() => fetch('/ping').then(r => r.text(), () => 'offline'))
   await phone.context().setOffline(true)
   assert.deepEqual(await Promise.all(pages.map(ping)), ['online', 'offline', 'online'])
-  await stop({ ...outline[1], checks: [outline[1].then], next: 'Reconnect, freeze and resume the phone.' })
+  await stop({ ...outline[1], checks: [outline[1].then], next: 'Reconnect, pause and resume phone scripts.' })
   await phone.context().setOffline(false)
-  const lifecycle = state => session.send('Page.setWebLifecycleState', { state })
-  await lifecycle('frozen')
+  // Visible Chromium targets can ignore Page.setWebLifecycleState('frozen').
+  // Require positive confirmation that scripts paused and resumed instead.
+  await session.send('Debugger.enable')
+  const signal = AbortSignal.timeout(5000)
+  const paused = once(session, 'Debugger.paused', { signal })
+  await phone.evaluate(() => setTimeout(() => { debugger }, 0))
+  await paused
   try {
     assert.equal(await ping(desk), 'online')
   } finally {
-    await lifecycle('active')
+    const resumed = once(session, 'Debugger.resumed', { signal })
+    await session.send('Debugger.resume')
+    await resumed
     await session.detach()
   }
   assert.equal(await ping(phone), 'online')
