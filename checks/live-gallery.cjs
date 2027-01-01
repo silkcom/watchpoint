@@ -6,6 +6,10 @@ const { chromium } = require(
 const { openGallery } = require('../packages/playwright/gallery.cjs')
 
 async function verify() {
+  await assert.rejects(
+    openGallery({ browser: {}, chromium, headless: true }),
+    /Playwright.*1.66.1/,
+  )
   const browser = await chromium.launch()
   let gallery
   try {
