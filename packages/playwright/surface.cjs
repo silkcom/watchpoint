@@ -47,14 +47,49 @@ async function streamSurface(page, onFrame, onError) {
   return stop
 }
 
+const gestures = new WeakMap()
+
 async function dispatchInput(page, event) {
   const { type, button, x, y } = event
+  if (
+    type === 'pointerdown' &&
+    button === 'left' &&
+    (await page.evaluate(() => navigator.maxTouchPoints > 0))
+  ) {
+    gestures.set(page, await page.context().newCDPSession(page))
+  }
+  const session = gestures.get(page)
+  if (session && type.startsWith('pointer')) {
+    const action = {
+      pointerdown: 'touchStart',
+      pointermove: 'touchMove',
+      pointerup: 'touchEnd',
+      pointercancel: 'touchCancel',
+    }[type]
+    const ending = action === 'touchEnd' || action === 'touchCancel'
+    try {
+      await session.send('Input.dispatchTouchEvent', {
+        type: action,
+        touchPoints: ending ? [] : [{ x, y }],
+      })
+    } catch (error) {
+      gestures.delete(page)
+      await session.detach().catch(() => {})
+      throw error
+    }
+    if (ending) {
+      gestures.delete(page)
+      await session.detach()
+    }
+    return
+  }
   switch (type) {
     case 'pointermove':
       return page.mouse.move(x, y)
     case 'pointerdown':
       await page.mouse.move(x, y)
       return page.mouse.down({ button })
+    case 'pointercancel':
     case 'pointerup':
       return page.mouse.up({ button })
     case 'wheel':
@@ -132,7 +167,13 @@ function mountSurface(canvas, send) {
       deltaY: e.deltaY,
     })
   }
-  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'wheel'])
+  for (const type of [
+    'pointerdown',
+    'pointerup',
+    'pointermove',
+    'pointercancel',
+    'wheel',
+  ])
     canvas.addEventListener(type, pointer, { passive: false })
   const context = canvas.getContext('2d')
   return async ({ data, width, height }) => {
