@@ -15,10 +15,10 @@ node "$statusScript" "$dir" "$key" "$spec"
 Confirm exactly one test. Save the status before running. One worker alone does not restrict selection.
 
 ```sh
-node "$WATCHPOINT/cli.cjs" --review "$dir" "$key" "$spec" -- npx --no-install playwright test "$spec" -g 'publish draft$' --workers=1 --retries=0
+node "$WATCHPOINT/cli.cjs" --review "$dir" "$key" "$spec" --live -- npx --no-install playwright test "$spec" -g 'publish draft$' --workers=1 --retries=0
 ```
 
-Repeat the status command after exit. Insert `--headless` immediately before `--` for automated verification. Check actual counts and exit status independently.
+Repeat the status command after exit. Replace `--live` with `--headless` for automated verification. Omit `--live` for the embedded desktop. Check actual counts and exit status independently.
 
 ## One session, one command per variant
 
@@ -31,4 +31,4 @@ Use the inventory as the queue. Run the status command for each row before and a
 
 ## Inspect without changing approval
 
-Remove `--review DIRECTORY KEY SOURCE`. Leave options empty to step, use `--continuous` for playback or `--target publish draft publish` for the sample checkpoint (scenario, variant, ID). Append an occurrence for repeated IDs. For replay the sample accepts `PRIOR_REVIEW` set to a trusted absolute evidence directory containing `replay.json`. Other hosts supply `previous` to `review()`. Never combine replay with a target.
+Remove `--review DIRECTORY KEY SOURCE`. Use `--live` to step, `--live --continuous` for playback or `--live --target publish draft publish` for the sample checkpoint (scenario, variant, ID). Append an occurrence for repeated IDs. For replay the sample accepts `PRIOR_REVIEW` set to a trusted absolute evidence directory containing `replay.json`. Other hosts supply `previous` to `review()`. Never combine replay with a target.

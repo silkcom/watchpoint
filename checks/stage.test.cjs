@@ -75,6 +75,13 @@ test('stage a live-only kit without an embedded app or SDK', {
   assert.equal(built.status, 0, built.stderr)
   for (const file of ['cli.cjs', 'adapter.tgz', 'examples/sessions.cjs', 'skills/watchpoint/SKILL.md'])
     await fs.access(path.join(kit, file))
+  for (const file of [
+    'docs/live-verification.md', 'docs/live-revisions.md', 'docs/live-migration.md',
+    'docs/images/live-sessions.png', 'docs/images/watchpoint-review.png',
+  ]) {
+    assert.deepEqual(await fs.readFile(path.join(kit, file)),
+      await fs.readFile(path.resolve(__dirname, '..', file)))
+  }
   for (const file of ['probe', 'cef'])
     await assert.rejects(fs.access(path.join(kit, file)), { code: 'ENOENT' })
 })

@@ -31,6 +31,9 @@ if (( embedded )); then
 fi
 mkdir "$out/package"
 cp LICENSE README.md cli.cjs "$out/"
+mkdir -p "$out/docs/images"
+cp docs/live-{migration,revisions,verification}.md "$out/docs/"
+cp docs/images/{watchpoint-review,live-sessions}.png "$out/docs/images/"
 mkdir -p "$out/packages/playwright"
 cp packages/playwright/{approvals,watch,observe,gallery,surface}.cjs "$out/packages/playwright/"
 skill="$out/skills/watchpoint"

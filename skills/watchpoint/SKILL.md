@@ -20,9 +20,13 @@ Work from the host checkout. Read its instructions and prefer its documented lau
 - [Connect a test](references/integration.md) for behavior files, revisions and runnable Playwright code.
 - [Run and resume reviews](references/reviews.md) for exact selectors, approvals, feedback and replay.
 
-## Before any desktop run
+## Choose the viewer
 
-Verify a trusted local macOS build, disposable accounts and state, loopback-only services, blocked external traffic and fresh private evidence and profile paths. Chromium runs unsandboxed. Never reuse a personal profile.
+Use `--watch` to observe an ordinary Chromium fixture. Use `--live` with the adapter for checkpoints, feedback and failure inspection. The default interactive launcher still uses the embedded Mac desktop. Check [setup and limits](references/onboarding.md) first.
+
+## Before any interactive run
+
+Use trusted local code, disposable accounts and state, loopback-only services, blocked external traffic and fresh private evidence and profile paths. Verify the embedded Mac build before using it. Its Chromium runs unsandboxed. Never reuse a personal profile.
 
 Unset `WP_VERIFY`. Run one worker and one variant at a time. Tell the reviewer what to inspect. Keep the process alive and leave navigation, handoffs, notes, captures and approval to them. Check logs before restarting a quiet runner.
 
