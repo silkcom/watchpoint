@@ -1,0 +1,66 @@
+# Live Playwright verification
+
+All twelve checks below passed on macOS with Node 26.12.0, Playwright Test
+1.66.1 and Chromium 161.0.8219.4. These results cover disposable fixtures.
+They do not establish compatibility with other versions or applications.
+
+## Reproduce
+
+Use a trusted, disposable Playwright project with matching `playwright` and
+`@playwright/test` packages, headed Chromium and its headless shell installed.
+Run from that project's directory in a desktop session. Set `WP_ROOT` to this
+Watchpoint checkout. The checks use local servers and generated test data.
+The watch check opens a window. Leave it open until the check exits.
+
+```sh
+for check in parity attach watch observe controls tabs gallery surface mobile review evidence revisions
+do
+  node "$WP_ROOT/checks/live-$check.cjs" || exit 1
+done
+```
+
+The evidence check deliberately closes a selected page. The expected capture
+warning mentions p2. Each check signals failure with a nonzero exit status.
+
+## What passed
+
+[The shared journey](../examples/sessions.cjs) ran three times in
+[the parity check](../checks/live-parity.cjs). Plain Playwright ran first,
+followed by simulated review in a real Chromium viewer and an unchanged
+tracked rerun. All three executed the same browser assertions.
+
+- Two Alex sessions remained independent. The desktop popup shared its
+  opener's login and storage. Both popup and context events identified the
+  same page. Jo's phone responded to a swipe and went offline independently.
+- Jo's script stopped at a debugger statement while the desktop completed
+  a request. The paused call frame still showed the waiting state. The script
+  continued after resume and the phone retained the selected trip.
+- The reviewer saw four panes, selected the desktop popup and recorded a
+  note. After closure three panes remained. The report covered all three
+  checkpoints and the replay associated the note with one 1440-pixel-wide
+  popup capture. The simulated approval lived only in the temporary fixture.
+  The next run recorded three automatic decisions and no captures.
+
+| Additional checks | Observed behavior |
+| --- | --- |
+| attach, watch, observe | Existing fixture ownership, context discovery, ordinary worker observation, Firefox rejection and command exit status |
+| controls | Direct and connected browser assertions for storage state, permission isolation, HTTP routes, request failures, offline state, WebSocket interception, clocks and CDP |
+| tabs, gallery | Participant naming, popup and programmatic pages, focus, resizing, closure, crash handling and isolation |
+| surface, mobile | Fresh frames, scaled pointer input, typing, shortcuts, scrolling, touch taps and swipes, device geometry and peer interaction during a JavaScript pause |
+| review, evidence | Handoffs, pause, interruption, failure inspection, draft updates, replay, selective capture and warnings for closed pages |
+| revisions | Configuration changes trigger review and sensitive settings require a [declared revision](live-revisions.md) |
+
+## Limits
+
+- The native Chromium lifecycle freeze command left timers running in the
+  tested visible pages. The checks verify JavaScript pause and resume via
+  CDP. Full lifecycle suspension, network suspension and background discard
+  remain unverified.
+- Mobile coverage uses Chromium emulation and single-touch gestures. Physical
+  phones, multitouch, Firefox and WebKit are outside this verification.
+- Passive `--watch` uses a locally launched Chromium browser with Playwright
+  Test's connected browser fixture. Project launch options do not carry over.
+  A fast-closing page can disappear before its first frame. The runner owns
+  teardown. Use in-process review for failure inspection before teardown.
+- This suite exercises the live adapter. It does not compare every legacy
+  desktop feature or authorize migration of an existing project's approvals.

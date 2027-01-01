@@ -101,16 +101,25 @@ async function journey(origin, { desk, phone, second }, stop) {
   await session.send('Debugger.enable')
   const signal = AbortSignal.timeout(5000)
   const paused = once(session, 'Debugger.paused', { signal })
-  await phone.evaluate(() => setTimeout(() => { debugger }, 0))
-  await paused
+  await phone.evaluate(() => setTimeout(() => {
+    window.progress = 'waiting'
+    debugger
+    window.progress = 'continued'
+  }, 0))
+  const [{ callFrames }] = await paused
   try {
     assert.equal(await ping(desk), 'online')
+    const { result } = await session.send('Debugger.evaluateOnCallFrame', {
+      callFrameId: callFrames[0].callFrameId, expression: 'window.progress',
+    })
+    assert.equal(result.value, 'waiting')
   } finally {
     const resumed = once(session, 'Debugger.resumed', { signal })
     await session.send('Debugger.resume')
     await resumed
     await session.detach()
   }
+  assert.equal(await phone.evaluate(() => window.progress), 'continued')
   assert.equal(await ping(phone), 'online')
   assert.equal(await heading(), 'River trail')
   await stop({ ...outline[2], checks: [outline[2].then], next: 'Finish.' })
@@ -124,12 +133,14 @@ async function sessions(options = {}) {
   const run = journey.bind(null, 'http://127.0.0.1:' + server.address().port)
   try {
     if (options.live || process.env.WP_LIVE === '1') {
-      const dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'sessions-'))
-      const output = options.output ?? path.join(dir, 'evidence')
+      const output = options.output ?? path.join(
+        await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'sessions-')),
+        'evidence',
+      )
       console.log('Evidence directory', output)
       return await review({
         chromium, scenario: 'trips', roles, contextOptions, outline, source: __filename,
-        output, profile: path.join(dir, 'profile'), ...options,
+        output, profile: output + '-profile', ...options,
       }, run)
     }
     if (process.env.WP_DESKTOP) throw Error('Use --live for this example')
