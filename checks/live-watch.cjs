@@ -39,6 +39,16 @@ async function main() {
       assert.match(error.stderr, /requires Chromium/)
       return true
     })
+    await fs.writeFile(path.join(root, 'playwright.config.cjs'),
+      "module.exports = { use: { channel: 'chrome' } }")
+    await assert.rejects(run(process.execPath, [
+      cli, '--watch', '--', process.execPath, require.resolve('@playwright/test/cli', {
+        paths: [root],
+      }), 'test', '--workers=1',
+    ], { cwd: root, timeout: 15000 }), error => {
+      assert.match(error.stderr, /custom browser channel/)
+      return true
+    })
     await assert.rejects(run(process.execPath, [
       cli, '--watch', '--', process.execPath, '-e', 'process.exit(42)',
     ], { cwd: root, timeout: 15000 }), { code: 42 })
