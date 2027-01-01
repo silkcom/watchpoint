@@ -22,7 +22,10 @@ Work from the host checkout. Read its instructions and prefer its documented lau
 
 ## Choose the viewer
 
-Use `--watch` to observe an ordinary Playwright fixture. Use `--live` with the adapter for checkpoints, feedback and failure inspection. Select one browser per run with `--browser chromium|firefox|webkit|chrome`. The default interactive launcher still uses the embedded Mac desktop. Check [setup and limits](references/onboarding.md) first.
+- Observe an unchanged Playwright Test fixture with `--watch`. The runner owns teardown.
+- Use `--live` with `review()` for checkpoints, evidence and failure inspection. Add `--review DIRECTORY KEY SOURCE` first for approval tracking.
+- Match one browser to the host project per run. Use `--browser chromium` (default), `firefox`, `webkit` or `chrome`. Give each browser its own key. Omit both live and browser flags for embedded Mac review.
+- With `--headless`, select the project only in the host command. See [setup and limits](references/onboarding.md).
 
 ## Before any interactive run
 

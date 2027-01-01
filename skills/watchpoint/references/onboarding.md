@@ -18,7 +18,9 @@ From the host root check `node -p "require('playwright/package.json').version"` 
 node "$WATCHPOINT/cli.cjs" --watch --browser firefox -- npx --no-install playwright test tests/example.spec.ts --project=firefox --workers=1
 ```
 
-Substitute an actual spec and project. Watch uses the selected browser through the connected fixture. Project launch options do not carry over. Separately launched browsers are outside the connection. Fast pages can disappear before a frame arrives. The runner controls teardown. For checkpoints, approval, inspection before teardown, use [live integration](integration.md).
+Choose the actual spec and project name. Check `use.browserName` and `use.channel` in the Playwright config. A project named “Mobile Safari” may use WebKit. Chrome uses Chromium with `channel: 'chrome'`. A device preset alone does not select an engine.
+
+Watch uses the selected browser through the connected fixture. Project launch options do not carry over. Separately launched browsers are outside the connection. Fast pages can disappear before a frame arrives. The runner controls teardown. For checkpoints, approval or failure inspection before teardown, use [live integration](integration.md).
 
 ## Missing integration
 

@@ -11,10 +11,15 @@ node "$WATCHPOINT/cli.cjs" --headless -- npx --no-install playwright test tests/
 ## Adapt an existing test
 
 1. Keep one behavior file per workflow. Give each step a stable ID and pin its reviewed wording separately. The sample pins the SHA-256 of one trimmed block with LF line endings. For multiple steps check IDs, order and revisions before setup. On drift, report file, line and ID. Review the changed behavior and corresponding assertions before updating the pin. Never auto-accept current text.
-2. Share one function for actions and hard assertions. With `--live` the CLI sets `WP_LIVE=1` and `WP_DESKTOP=live`. Pass the fixture’s `browser`, `attach: true` and `testInfo` to `review()`. Use the fixture page in the callback and label it via `stop.nameContext(page.context(), 'Reader')`. Keep failures inside this callback for inspection. Match the fixture to `--browser` and select Chrome with `use.channel: 'chrome'`. For managed runs pass the full `playwright` module. Reserve CDP and viewer swipes for Chromium or Chrome. Firefox and WebKit support touch taps. Without `WP_DESKTOP`, run the same actions directly. Embedded review supplies its own role pages.
+2. Share one journey for actions and assertions. Run it directly without `WP_DESKTOP`. With `WP_LIVE=1`, keep failures inside the `review()` callback for inspection. Embedded review supplies its own role pages.
 3. Pass the full ordered `outline` and helper paths in `sources`. Await `stop.plan?.(rows)` before each group. Read activity text from the file. Record only safe details. Stop after visible changes. Label an outcome verified only after its assertion passes. Put visual questions in `lookFor`.
 4. For human tasks declare `humanRequired: true`, await `stop.handoff(...)`, then assert the result. Check exclusions before setup even when bypassing the adapter. Skip explicitly under `WP_AUTOMATED_ONLY=1`. Otherwise reject unattended human work.
 
-For managed live contexts use `roles` and per-role `contextOptions`, as in `$WATCHPOINT/examples/sessions.cjs`. Popups and extra pages appear automatically. Tracked external browsers, attachment and opaque settings such as storage state require a nonsecret `browserRevision`. Bump it for meaningful fixture or dynamic changes. See `$WATCHPOINT/docs/live-revisions.md` and `$WATCHPOINT/docs/live-migration.md`.
+## Live pages
 
-Run [tracked review](reviews.md) after the suite is built. Keep report directories private and outside version control.
+- **Existing fixtures** — Pass `playwright, browser, attach: true, testInfo` to `review()`. Use the fixture page inside the callback. Label it with `stop.nameContext(page.context(), 'Reader')`. The runner keeps ownership.
+- **Managed contexts** — Pass `playwright, roles, contextOptions` keyed by role ID as in `$WATCHPOINT/examples/sessions.cjs`. Use separate contexts even for the same account when later state must stay independent. Use `page.context().newPage()` for shared state. Popups and tabs appear automatically. Leave the inspected pages open through the stop.
+- **Browser controls** — Keep native Playwright routing, offline, clock and permission calls on the intended page or context. Use Chromium or Chrome for CDP and touch swipes. Firefox and WebKit support viewer taps. Report unsupported behavior explicitly. Never substitute screenshots for live pages.
+- **Revisions** — Tracked external browsers and opaque options such as storage state require a nonsecret `browserRevision`. Bump it for meaningful fixture or dynamic changes. Never hash credentials into it. See `$WATCHPOINT/docs/live-revisions.md`.
+
+Run [tracked review](reviews.md) after the suite is built. Keep evidence private and outside version control.
