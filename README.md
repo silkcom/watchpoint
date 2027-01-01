@@ -35,23 +35,28 @@ The agent finds the publishing suite and compares the reported bug with the beha
 
 The agent updates the behavior file first, then adds the Playwright assertion. When possible, it runs the new check against the broken version to confirm it fails for the reported reason. After the fix, the agent reruns the same case and opens Watchpoint so you can verify the heading and body together before approving the revised test.
 
-### 3. Build a new feature alongside its tests
+### 3. Plan the whole feature, then review the suite together
 
-> **You** — We’re adding scheduled publishing. Let’s work out what the author and reader should see before we build it.
+> **You** — We’re adding scheduled publishing. Grill me on how the whole feature should work. As we decide, write the behavior files and map out the test suite.
 >
-> **AI** — Can the reader see a scheduled article before its publication time?
+> **AI** — If an author moves publication from Tuesday to Friday, what should a reader see on Tuesday? What if the author cancels instead?
 >
-> **You** — No. Draft the first workflow around that.
+> **You** — The article should stay private in both cases. If it’s rescheduled, publish it on Friday. If it’s canceled, keep it as a draft.
 
-The agent proposes a behavior file for your approval.
+**Work through the feature up front.** Use “Grill me” or a similar planning conversation to explore each role, decision and edge case. As you go, the agent turns your answers into Given/When/Then scenarios. Together you check the proposed suite for gaps.
 
-> **Given** an author has scheduled an article for tomorrow
->
-> **When** a reader visits the article today
->
-> **Then** the reader sees “Unpublished” and cannot read the draft.
+| Scenario | What the test should prove |
+| --- | --- |
+| Schedule an article | The author sees the scheduled time. Readers cannot see the draft. |
+| Reach publication time | The reader can see the published title and body. |
+| Reschedule | The article stays private at the original time and appears at the new time. |
+| Cancel | The article stays in drafts and never appears at the scheduled time. |
 
-Once you approve the wording, the agent implements the Playwright test as that part of the feature becomes available. You watch it run and approve the result. As you add publication, rescheduling and cancellation, the agent updates the behavior files with you, adds the matching checks and brings each new or changed workflow back for review.
+**Build the feature and its tests.** Once you agree on the plan, the agent builds the feature and the full Playwright suite, connects the tests to the behavior files and runs the automated checks. If development uncovers a new decision, the agent works it through with you and updates the scenarios and tests together.
+
+**Review the finished suite in one Watchpoint session.** The agent walks you through the cases in order. Compare the written behavior, the live app and what each assertion actually checked. For example, a rescheduling test could pass on Friday without ever checking that the article stayed private on Tuesday. Flag that gap as you go. The agent collects your feedback and brings corrected cases back for review.
+
+You can review the whole feature in one sitting. Watchpoint records approval separately for each test variant, so you can approve the cases you trust and defer the ones that need work.
 
 ### 4. Revisit approvals after a large rewrite
 
@@ -385,7 +390,7 @@ The floating panel shows prior evidence at matching stops in live execution orde
 
 Start with the [workflow the reviewer requested](#four-ways-to-use-watchpoint). For an audit or rewrite, capture the project's Playwright listings before changing tests. Track each suite, test, variant, behavior file and review key. Compare the final listings with the originals, explain any removals or replacements and report execution results separately from approval status. Include cases that never reached Watchpoint.
 
-For a new test, [draft the walkthrough with the reviewer](#draft-the-walkthrough-with-the-reviewer) and get their agreement before writing code. For a correction, confirm any change to the expected behavior before updating the test.
+For a new feature, [plan the full suite with the reviewer](#3-plan-the-whole-feature-then-review-the-suite-together). Draft the behavior files during that conversation and agree on coverage before implementation. Once the feature and suite are ready, guide the reviewer through the cases in one pass. For an individual test, [draft the walkthrough with the reviewer](#draft-the-walkthrough-with-the-reviewer). For a correction, confirm any change to the expected behavior before updating the test.
 
 When someone asks to watch a test, launch **one existing, instrumented journey** in a fresh local environment. Keep the process alive while they inspect the app. Each pane represents an independent session. The reviewer can focus a pane, compare the others, inspect assertions and submit a note or selected screenshots before advancing.
 
